@@ -14,10 +14,6 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
       unplugged through `AVAudioSession.routeChangeNotification`
       (`.oldDeviceUnavailable`) and stop inferring it from `.paused`. Verify on a
       device: play, trigger Siri or call the phone.
-- [ ] **Decode failure wipes stations.** `Stations.load()` reseeds and saves
-      defaults when decoding fails, so a future required field on `Station`
-      replaces everyone's list. Reseed only when the key is missing; on a decode
-      failure, leave the stored data alone.
 - [ ] **Stale item failure can kill the next station.** The `itemStatus`
       observer hops to `fail()` without checking the item is still current.
       Guard with `player.currentItem === item`, like `streamTitle` checks

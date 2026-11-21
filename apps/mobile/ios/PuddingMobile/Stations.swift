@@ -14,9 +14,10 @@ enum Stations {
     private static let key = "stations"
 
     static func load() -> [Station] {
-        if let data = UserDefaults.standard.data(forKey: key),
-           let stations = try? JSONDecoder().decode([Station].self, from: data) {
-            return stations
+        if let data = UserDefaults.standard.data(forKey: key) {
+            // Undecodable data (e.g. a future schema) is left in place rather
+            // than overwritten, so a later build can still migrate it.
+            return (try? JSONDecoder().decode([Station].self, from: data)) ?? defaults()
         }
         let seeded = defaults()
         save(seeded)
