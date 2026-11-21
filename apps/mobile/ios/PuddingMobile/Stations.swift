@@ -5,6 +5,13 @@ struct Station: Codable, Equatable {
     var name: String
     var url: String
     var image: String?
+
+    /// Whether `other` is this station: stations are known by name and URL,
+    /// so a new image (which `==` would count) doesn't make a different one.
+    func isSame(as other: Station?) -> Bool {
+        guard let other else { return false }
+        return name == other.name && url == other.url
+    }
 }
 
 /// The station list, kept as an app setting (UserDefaults). The first read on a

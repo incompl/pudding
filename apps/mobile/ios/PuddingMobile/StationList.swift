@@ -315,8 +315,7 @@ private struct StationRow: View {
     /// Whether this row's station is the now-playing bar's, playing or not:
     /// the highlight follows the bar, not the sound.
     private var isActive: Bool {
-        guard let current = player.station else { return false }
-        return current.url == station.url && current.name == station.name
+        station.isSame(as: player.station)
     }
 }
 
@@ -403,8 +402,7 @@ final class StationStore {
 
     /// Opening the station that's on leaves it playing; any other starts.
     func open(_ station: Station) {
-        let current = player.station?.url == station.url && player.station?.name == station.name
-        if !(isOn && current) { Player.shared.play(station) }
+        if !(isOn && station.isSame(as: player.station)) { Player.shared.play(station) }
     }
 
     /// Now Playing's button: stop what's on, or play the last station again.
@@ -433,7 +431,7 @@ final class StationStore {
         let old = rows[i].station
         rows[i].station = station
         save()
-        if let current = player.station, current.url == old.url, current.name == old.name {
+        if old.isSame(as: player.station) {
             if isOn && station.url != old.url {
                 Player.shared.play(station)
             } else {

@@ -15,9 +15,6 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
 - [ ] **Give audio back to other apps.** `stop()` never calls
       `setActive(false, options: .notifyOthersOnDeactivation)`, so a paused
       podcast doesn't resume when the radio stops.
-- [ ] **Station identity in one place.** The name + URL match is repeated in
-      `StationRow.isActive`, `StationStore.open` and `StationStore.update`;
-      put it in a helper on `Station`.
 - [ ] **Accessibility.** Rows use `.onTapGesture`, so VoiceOver doesn't call
       them buttons (`.accessibilityAddTraits(.isButton)`). Fonts are fixed
       `.system(size:)`, so Dynamic Type doesn't scale anything; decide whether
