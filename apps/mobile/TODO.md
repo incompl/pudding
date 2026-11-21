@@ -4,20 +4,11 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
 
 ## Bugs
 
-- [ ] **No resume after a call or Siri (probable).** `Player.timeControlChanged`
-      turns any `.paused` into `stop()`. On an interruption the system pauses
-      AVPlayer and posts the interruption notification; both hop to the main
-      actor in no guaranteed order. If the pause lands first, `interrupted(.began)`
-      sees `.stopped`, `wasPlaying` is false, and nothing resumes. The same race
-      can hide a stream error: `stop()` clears `itemStatus` before the failed-item
-      callback, so the station shows plain stopped. Fix: handle headphones
-      unplugged through `AVAudioSession.routeChangeNotification`
-      (`.oldDeviceUnavailable`) and stop inferring it from `.paused`. Verify on a
-      device: play, trigger Siri or call the phone.
-- [ ] **Stale item failure can kill the next station.** The `itemStatus`
-      observer hops to `fail()` without checking the item is still current.
-      Guard with `player.currentItem === item`, like `streamTitle` checks
-      `self.stream === source`.
+- [ ] **Verify interruption resume on a device.** `.paused` no longer stops;
+      interruptions, headphones unplugged, and stream end/failure each come
+      through their own notification. Check: play, trigger Siri or call the
+      phone, confirm it resumes; unplug headphones, confirm it stops; kill
+      Wi-Fi mid-play, confirm an error shows rather than "playing" in silence.
 
 ## Improvements
 

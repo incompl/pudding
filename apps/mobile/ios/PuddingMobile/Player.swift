@@ -41,13 +41,13 @@ final class Player: NSObject {
 
     private override init() {
         super.init()
-        // Reads the status when handled, not when observed: a stale "paused"
-        // from the previous station mustn't stop the next one.
+        // Reads the status when handled, not when observed.
         timeControl = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
             Task { @MainActor in self?.timeControlChanged() }
         }
         setUpRemoteCommands()
-        NotificationCenter.default.addObserver(
+        let center = NotificationCenter.default
+        center.addObserver(
             forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
         ) { [weak self] note in
             let info = note.userInfo ?? [:]
@@ -57,6 +57,31 @@ final class Player: NSObject {
             let options = AVAudioSession.InterruptionOptions(
                 rawValue: info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
             MainActor.assumeIsolated { self?.interrupted(type, options) }
+        }
+        // Headphones unplugged or Bluetooth gone: AVPlayer pauses itself so the
+        // radio doesn't carry on out loud. Stop, so the next play rejoins live.
+        center.addObserver(
+            forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            guard reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
+            else { return }
+            MainActor.assumeIsolated { self?.stop() }
+        }
+        // The server closed the stream, or it broke partway through.
+        center.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let item = note.object as? AVPlayerItem
+            MainActor.assumeIsolated { self?.ended(item, error: nil) }
+        }
+        center.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main
+        ) { [weak self] note in
+            let item = note.object as? AVPlayerItem
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
+            let message = error?.localizedDescription ?? "The station stopped playing"
+            MainActor.assumeIsolated { self?.ended(item, error: message) }
         }
     }
 
@@ -108,7 +133,11 @@ final class Player: NSObject {
         itemStatus = item.observe(\.status) { @Sendable [weak self] item, _ in
             guard item.status == .failed else { return }
             let message = item.error?.localizedDescription ?? "Couldn't play this station"
-            Task { @MainActor in self?.fail(message) }
+            Task { @MainActor in
+                // A failure from the station before this one arriving late.
+                guard let self, self.player.currentItem === item else { return }
+                self.fail(message)
+            }
         }
         player.replaceCurrentItem(with: item)
         player.play()
@@ -119,11 +148,19 @@ final class Player: NSObject {
         switch player.timeControlStatus {
         case .playing: state.status = .playing
         case .waitingToPlayAtSpecifiedRate: state.status = .loading
-        // Paused by the system (route change, e.g. headphones unplugged):
-        // treat as stopped so the next play rejoins live.
-        case .paused: stop()
+        // We never pause AVPlayer, so this is the system: an interruption, a
+        // route change, the stream ending or failing. Each has its own
+        // notification, which knows which one it was. Stopping here raced them:
+        // an interruption found the station already stopped and didn't resume,
+        // and a failed stream was cleared before its error could show.
+        case .paused: break
         @unknown default: break
         }
+    }
+
+    private func ended(_ item: AVPlayerItem?, error: String?) {
+        guard let item, item === player.currentItem else { return }
+        if let error { fail(error) } else { stop() }
     }
 
     private func fail(_ message: String) {
