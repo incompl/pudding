@@ -34,6 +34,7 @@ struct SettingsView: View {
         .presentationBackground(Palette.panel)
     }
 
+    /// Fixed sizes, like UIKit's navigation bar (see StationList's header).
     private var header: some View {
         ZStack {
             Text("Settings")
@@ -85,7 +86,7 @@ struct SettingsView: View {
                         Text(current.name)
                     }
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.caption.weight(.medium))
                 }
                 .foregroundStyle(inUse ? Palette.accent : Palette.muted)
             }

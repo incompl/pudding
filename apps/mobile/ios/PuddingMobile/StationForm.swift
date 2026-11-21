@@ -12,6 +12,8 @@ struct StationForm: View {
     @State private var url: String
     @State private var image: String
     @FocusState private var focused: Field?
+    /// The insecure-URL warning's icon, scaled with its text.
+    @ScaledMetric(relativeTo: .footnote) private var warningIconSize: CGFloat = 24
 
     private enum Field { case name, url, image }
 
@@ -77,9 +79,9 @@ struct StationForm: View {
                 if isPlainHTTP {
                     HStack(alignment: .center, spacing: 10) {
                         Image(systemName: "exclamationmark.circle")
-                            .font(.system(size: 24))
+                            .font(.system(size: warningIconSize))
                         Text("This URL isn't secure. Pudding tries https first and uses http only if the station doesn't support it.")
-                            .font(.system(size: 13))
+                            .font(.footnote)
                     }
                     .foregroundStyle(Palette.muted)
                     .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
@@ -99,6 +101,7 @@ struct StationForm: View {
         .onAppear { if original == nil { focused = .name } }
     }
 
+    /// Fixed sizes, like UIKit's navigation bar (see StationList's header).
     private var header: some View {
         ZStack {
             Text(original == nil ? "Add Station" : "Edit Station")

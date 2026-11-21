@@ -113,7 +113,7 @@ struct StationList: View {
             .overlay {
                 if isFiltering && visibleRows.isEmpty {
                     Text("No stations match")
-                        .font(.system(size: 17))
+                        .font(.body)
                         .foregroundStyle(Palette.muted)
                 }
             }
@@ -157,6 +157,8 @@ struct StationList: View {
         }
     }
 
+    /// Fixed sizes, not Dynamic Type: it stands in for UIKit's inline
+    /// navigation bar, whose title and buttons don't scale either.
     private var header: some View {
         // The title sits in its own layer so it stays centered however wide
         // the buttons on either side are.
@@ -204,11 +206,11 @@ struct StationList: View {
                     Artwork(url: station.image, name: station.name, size: 40)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(station.name)
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Palette.fg)
                         if let detail, !detail.isEmpty {
                             Text(detail)
-                                .font(.system(size: 13))
+                                .font(.footnote)
                                 .foregroundStyle(player.status == .error ? Palette.accent : Palette.muted)
                                 .transition(.opacity)
                         }
@@ -249,10 +251,10 @@ struct StationList: View {
     private var addBar: some View {
         Button { showAdd = true } label: {
             Label("Add Station", systemImage: "plus")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.headline)
                 .foregroundStyle(Palette.accent)
                 .frame(maxWidth: .infinity)
-                .frame(height: 36)
+                .frame(minHeight: 36)
                 .background(Palette.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
                 .contentShape(Rectangle())
         }
@@ -281,9 +283,9 @@ struct StationList: View {
                 .accessibilityLabel("Clear search")
             }
         }
-        .font(.system(size: 17))
+        .font(.body)
         .padding(.horizontal, 10)
-        .frame(height: 36)
+        .frame(minHeight: 36)
         .background(Palette.muted.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .onTapGesture { searching = true }
@@ -306,10 +308,16 @@ private struct StationRow: View {
             Text(station.name)
                 // Semibold when accented: thin accent text loses contrast on
                 // some themes.
-                .font(.system(size: 17, weight: isActive ? .semibold : .regular))
+                .font(.body.weight(isActive ? .semibold : .regular))
                 .foregroundStyle(isActive ? Palette.accent : Palette.fg)
             Spacer(minLength: 0)
         }
+        // The list makes the row tappable with onTapGesture, which VoiceOver
+        // doesn't know is a button; the art says nothing the name doesn't.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(station.name)
+        .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(editing ? "Edits this station" : "Plays this station")
     }
 
     /// Whether this row's station is the now-playing bar's, playing or not:
@@ -370,6 +378,9 @@ private struct Artwork: View {
             }
         }
         .frame(width: size, height: size)
+        // Always beside the station's name, so the monogram would only repeat
+        // its first letter.
+        .accessibilityHidden(true)
     }
 
     /// The name's first letter or digit, so "(BBC) Radio 6" isn't "(".

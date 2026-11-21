@@ -10,6 +10,11 @@ struct NowPlaying: View {
     let onPlayPause: () -> Void
     let onBack: () -> Void
 
+    /// Scaled with Dynamic Type from their sizes at the default setting.
+    @ScaledMetric(relativeTo: .title2) private var nameSize: CGFloat = 24
+    /// Room for the hanging song and artist, which scale with the text.
+    @ScaledMetric(relativeTo: .body) private var metaRoom: CGFloat = 72
+
     var body: some View {
         GeometryReader { geo in
             let side = min(geo.size.width - 64, geo.size.height * 0.5)
@@ -23,7 +28,7 @@ struct NowPlaying: View {
                     stationName
                     Spacer(minLength: 0)
                     // Room for the hanging metadata above the button.
-                    Spacer().frame(height: 72)
+                    Spacer().frame(height: metaRoom)
                 } else {
                     // No art at all, not a placeholder, for a station without
                     // an image. The name is the anchor instead: centered
@@ -90,7 +95,7 @@ struct NowPlaying: View {
 
     private var stationName: some View {
         Text(player.station?.name ?? "")
-            .font(.system(size: 24, weight: .semibold))
+            .font(.system(size: nameSize, weight: .semibold))
             .foregroundStyle(Palette.fg)
             .multilineTextAlignment(.center)
             .lineLimit(2)
@@ -165,6 +170,8 @@ private struct StationArt: View {
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
             }
         }
+        // A logo, or a placeholder radio; the name below says which station.
+        .accessibilityHidden(true)
     }
 }
 
@@ -198,12 +205,12 @@ private struct StreamMeta: View {
         VStack(spacing: 6) {
             if let shown {
                 Text(shown.song)
-                    .font(.system(size: 17))
+                    .font(.body)
                     .foregroundStyle(shown.isError ? Palette.accent : Palette.fg)
                     .lineLimit(2)
                 if let artist = shown.artist {
                     Text(artist)
-                        .font(.system(size: 15).italic())
+                        .font(.subheadline.italic())
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                 }
