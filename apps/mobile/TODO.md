@@ -15,10 +15,7 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
 - [ ] **Give audio back to other apps.** `stop()` never calls
       `setActive(false, options: .notifyOthersOnDeactivation)`, so a paused
       podcast doesn't resume when the radio stops.
-- [ ] **Check Dynamic Type on a device.** Content text now scales; the
-      headers stay fixed like UIKit's nav bar. Look at Now Playing at the
-      accessibility sizes, where the hanging song may crowd the play button.
-- [ ] **App icon.** No asset catalog or icon yet; needed before TestFlight.
+- [x] **App icon.** Generated from `packages/lib/logo.svg` by `pnpm gen:icons`.
 
 ## Minor
 

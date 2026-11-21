@@ -7,3 +7,6 @@ Things the Pudding apps share.
   "Bundle web build" phase copies it into the app for `Stations.swift` to seed
   from. Read the header before adding a station: each one needs the operator's
   permission on record.
+- `logo.svg`: the source of every app icon and the website favicon. After
+  editing it, run `pnpm gen:icons` (`icons.sh`, with `icon.json` for the
+  `tauri icon` settings) and commit the generated files.
