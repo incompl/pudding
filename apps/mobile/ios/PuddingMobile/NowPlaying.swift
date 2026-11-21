@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The now-playing screen, after desktop's radio hero: station art, the
-/// station name, and the stream's song hung beneath it, with play/pause below.
+/// The now-playing screen, after desktop's radio hero: station art (when the
+/// station has an image), the station name, and the stream's song hung beneath
+/// it, with play/pause below.
 /// Pushed over the station list by hand rather than through a NavigationStack
 /// (Liquid Glass; see StationList), so the back button and swipe back are ours.
 struct NowPlaying: View {
@@ -15,26 +16,22 @@ struct NowPlaying: View {
             VStack(spacing: 0) {
                 header
                 Spacer(minLength: 0)
-                StationArt(url: player.station?.image)
-                    .frame(width: side, height: side)
-                Text(player.station?.name ?? "")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(Palette.fg)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 24)
-                    // Hangs below the name without taking part in the layout,
-                    // so a title can arrive, change or wrap without moving the
-                    // art or the name. Same as desktop's #now-playing-stream-meta.
-                    .overlay(alignment: .bottom) {
-                        StreamMeta(meta: meta)
-                            .alignmentGuide(.bottom) { $0[.top] - 8 }
-                    }
-                    .padding(.horizontal, 32)
-                Spacer(minLength: 0)
-                // Room for the hanging metadata above the button.
-                Spacer().frame(height: 72)
+                if let image = artURL {
+                    StationArt(url: image)
+                        .frame(width: side, height: side)
+                        .padding(.bottom, 24)
+                    stationName
+                    Spacer(minLength: 0)
+                    // Room for the hanging metadata above the button.
+                    Spacer().frame(height: 72)
+                } else {
+                    // No art at all, not a placeholder, for a station without
+                    // an image. The name is the anchor instead: centered
+                    // between the header and the button, with the song hanging
+                    // below it when it arrives.
+                    stationName
+                    Spacer(minLength: 0)
+                }
                 playPause
                     .padding(.bottom, 32)
             }
@@ -89,6 +86,28 @@ struct NowPlaying: View {
         }
         .foregroundStyle(Palette.accent)
         .padding(.horizontal, 16)
+    }
+
+    private var stationName: some View {
+        Text(player.station?.name ?? "")
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(Palette.fg)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .frame(maxWidth: .infinity)
+            // Hangs below the name without taking part in the layout, so a
+            // title can arrive, change or wrap without moving the art or the
+            // name. Same as desktop's #now-playing-stream-meta.
+            .overlay(alignment: .bottom) {
+                StreamMeta(meta: meta)
+                    .alignmentGuide(.bottom) { $0[.top] - 8 }
+            }
+            .padding(.horizontal, 32)
+    }
+
+    private var artURL: String? {
+        guard let image = player.station?.image, !image.isEmpty else { return nil }
+        return image
     }
 
     /// Live radio has no real pause: "pause" stops, and play rejoins live.
