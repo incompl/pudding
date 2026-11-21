@@ -13,6 +13,13 @@ enum HTTPS {
     /// connection silently.
     static let timeout: TimeInterval = 5
 
+    /// How long the main fetch (the http fallback, or a URL that was https to
+    /// begin with) may go without a byte, rather than URLSession's 60s default.
+    /// A playlist or image host that silent is down; better to show the error
+    /// than "Connecting…" for a minute. A slow download that keeps arriving
+    /// isn't cut off.
+    static let fetchTimeout: TimeInterval = 10
+
     /// The https form of an http URL, or nil when there's none worth trying.
     /// An explicit port other than 80 is kept as http: it's nearly always an
     /// Icecast or SHOUTcast server, which speaks plain http on that port and
@@ -47,7 +54,9 @@ enum HTTPS {
                 try Task.checkCancellation()
             }
         }
-        let (data, _) = try await URLSession.shared.data(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = fetchTimeout
+        let (data, _) = try await URLSession.shared.data(for: request)
         return (data, url)
     }
 }

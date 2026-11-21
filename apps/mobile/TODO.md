@@ -15,9 +15,6 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
 - [ ] **Give audio back to other apps.** `stop()` never calls
       `setActive(false, options: .notifyOthersOnDeactivation)`, so a paused
       podcast doesn't resume when the radio stops.
-- [ ] **Playlist fetch timeout.** `StreamURL.resolve` uses
-      `URLSession.shared` (60s default), so a slow .pls host shows
-      "Connecting…" for a minute. Use ~10s.
 - [ ] **Station identity in one place.** The name + URL match is repeated in
       `StationRow.isActive`, `StationStore.open` and `StationStore.update`;
       put it in a helper on `Station`.
