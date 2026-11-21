@@ -88,7 +88,7 @@ final class Player: NSObject {
     // MARK: Controls
 
     func play(_ station: Station) {
-        stop()
+        halt()
         state = State(status: .loading, station: station)
         start = Task {
             do {
@@ -105,6 +105,13 @@ final class Player: NSObject {
     }
 
     func stop() {
+        halt()
+        releaseSession()
+    }
+
+    /// Tears down playback but keeps the audio session, for switching stations
+    /// and for interruptions, where the system has already taken the session.
+    private func halt() {
         start?.cancel()
         start = nil
         itemStatus = nil
@@ -114,6 +121,14 @@ final class Player: NSObject {
         if state.status != .stopped {
             state = State(status: .stopped, station: state.station)
         }
+    }
+
+    /// Gives the session back so other apps can play without interrupting a
+    /// silent one. Apps that were interrupted get to decide whether to resume.
+    /// After a long listen they usually stay paused, which is what people expect.
+    private func releaseSession() {
+        try? AVAudioSession.sharedInstance()
+            .setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     /// Swaps in an edited copy of the current station without touching
@@ -168,6 +183,7 @@ final class Player: NSObject {
         itemStatus = nil
         stopStream()
         player.replaceCurrentItem(with: nil)
+        releaseSession()
         state = State(status: .error, station: state.station, error: message)
     }
 
@@ -178,7 +194,7 @@ final class Player: NSObject {
         switch type {
         case .began:
             let wasPlaying = state.status == .playing || state.status == .loading
-            stop()
+            halt()
             resumeAfterInterruption = wasPlaying
         case .ended:
             if resumeAfterInterruption && options.contains(.shouldResume) { resume() }

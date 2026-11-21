@@ -9,18 +9,3 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
       through their own notification. Check: play, trigger Siri or call the
       phone, confirm it resumes; unplug headphones, confirm it stops; kill
       Wi-Fi mid-play, confirm an error shows rather than "playing" in silence.
-
-## Improvements
-
-- [ ] **Give audio back to other apps.** `stop()` never calls
-      `setActive(false, options: .notifyOthersOnDeactivation)`, so a paused
-      podcast doesn't resume when the radio stops.
-- [x] **App icon.** Generated from `packages/lib/logo.svg` by `pnpm gen:icons`.
-
-## Minor
-
-- [ ] `ImageCache` refetches failed URLs on every row appearance. Fine at ~20
-      stations. (Memory is now a dictionary of images scaled to 1200px, not an
-      `NSCache` of full-size ones.)
-- [ ] Now Playing's edge swipe fires on a threshold rather than tracking the
-      finger, so it feels unlike the system back gesture.
