@@ -51,7 +51,8 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
 
 ## Minor
 
-- [ ] `ImageCache` keeps full-size logos in an unbounded `NSCache` and refetches
-      failed URLs on every row appearance. Fine at ~20 stations.
+- [ ] `ImageCache` refetches failed URLs on every row appearance. Fine at ~20
+      stations. (Memory is now a dictionary of images scaled to 1200px, not an
+      `NSCache` of full-size ones.)
 - [ ] Now Playing's edge swipe fires on a threshold rather than tracking the
       finger, so it feels unlike the system back gesture.

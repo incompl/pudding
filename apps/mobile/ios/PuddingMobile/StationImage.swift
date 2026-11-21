@@ -27,22 +27,36 @@ struct StationImage<Content: View>: View {
     }
 }
 
+extension UIImage {
+    /// A 1×1 transparent image that stands in while the real one loads, so
+    /// the image view is in the tree from the first frame.
+    static let clearPixel = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }
+}
+
 /// Station images by URL. Kept in memory for the session and on disk for
 /// `maxAge`, so launching the app doesn't refetch every station's art. Once an
 /// image is older than that it's fetched again; if that fetch fails, the old
 /// copy is still used. A new image URL is a new entry, so editing a station's
 /// image shows the new one right away.
+///
+/// Memory is a plain dictionary, not NSCache: NSCache drops entries when the
+/// app is backgrounded or memory runs low, and a miss when Now Playing opens
+/// lands the art mid-slide. A station list is a couple dozen images, each
+/// scaled down to `maxPixels` when it loads, so keeping them all is cheap.
 @MainActor
 enum ImageCache {
     nonisolated static let maxAge: TimeInterval = 30 * 24 * 60 * 60
+    /// The longest side kept, in pixels: Now Playing's art at 3x on the
+    /// widest iPhone, and plenty for the lock screen.
+    nonisolated static let maxPixels: CGFloat = 1200
 
-    private static let images = NSCache<NSString, UIImage>()
+    private static var images: [String: UIImage] = [:]
     /// Loads already under way, so the row, Now Playing and the lock screen
     /// asking for the same URL at once share one fetch.
     private static var loading: [String: Task<UIImage?, Never>] = [:]
 
     static func cached(_ url: String) -> UIImage? {
-        images.object(forKey: url as NSString)
+        images[url]
     }
 
     static func load(_ url: String) async -> UIImage? {
@@ -52,7 +66,7 @@ enum ImageCache {
         loading[url] = task
         let image = await task.value
         loading[url] = nil
-        if let image { images.setObject(image, forKey: url as NSString) }
+        if let image { images[url] = image }
         return image
     }
 
@@ -60,14 +74,31 @@ enum ImageCache {
         guard let source = URL(string: url) else { return nil }
         let file = Disk.file(for: url)
         let saved = await Task.detached { Disk.read(file) }.value
-        if let saved, saved.fresh, let image = UIImage(data: saved.data) { return image }
+        if let saved, saved.fresh, let image = await decode(saved.data) { return image }
 
         if let (data, _) = try? await URLSession.shared.data(from: source),
-           let image = UIImage(data: data) {
+           let image = await decode(data) {
             Task.detached { Disk.write(data, to: file) }
             return image
         }
-        return saved.flatMap { UIImage(data: $0.data) }
+        guard let saved else { return nil }
+        return await decode(saved.data)
+    }
+
+    /// Decodes off the main thread and scales down to `maxPixels`, so the
+    /// first frame that shows the image doesn't pay for decoding it.
+    private static func decode(_ data: Data) async -> UIImage? {
+        await Task.detached {
+            guard let image = UIImage(data: data) else { return nil }
+            let pixels = CGSize(width: image.size.width * image.scale,
+                                height: image.size.height * image.scale)
+            let longest = max(pixels.width, pixels.height)
+            guard longest > maxPixels else { return image.preparingForDisplay() ?? image }
+            let ratio = maxPixels / longest
+            let target = CGSize(width: (pixels.width * ratio).rounded(),
+                                height: (pixels.height * ratio).rounded())
+            return image.preparingThumbnail(of: target) ?? image
+        }.value
     }
 }
 

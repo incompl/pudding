@@ -338,11 +338,15 @@ private struct Artwork: View {
     var size: CGFloat = 48
 
     var body: some View {
+        // Same always-both structure as Now Playing's art, so an image landing
+        // during a slide doesn't insert a view.
         StationImage(url: url) { image in
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
+            ZStack {
                 Palette.muted.opacity(0.2)
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
+                // Only the fade is animated, not the image's change of shape.
+                Image(uiImage: image ?? UIImage.clearPixel).resizable().scaledToFill()
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
             }
         }
         .frame(width: size, height: size)

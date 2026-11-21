@@ -3,7 +3,7 @@ import SwiftUI
 /// The now-playing screen, after desktop's radio hero: station art, the
 /// station name, and the stream's song hung beneath it, with play/pause below.
 /// Pushed over the station list by hand rather than through a NavigationStack
-/// (Liquid Glass; see StationList), so the back button and edge swipe are ours.
+/// (Liquid Glass; see StationList), so the back button and swipe back are ours.
 struct NowPlaying: View {
     let player: Player.State
     let onPlayPause: () -> Void
@@ -41,13 +41,39 @@ struct NowPlaying: View {
         }
         .background(Palette.bg)
         .tint(Palette.accent)
-        // Edge swipe back, like a pushed screen.
-        .gesture(
-            DragGesture(minimumDistance: 20)
-                .onEnded { drag in
-                    if drag.startLocation.x < 32 && drag.translation.width > 80 { onBack() }
+        // Swipe right from anywhere to go back, as iOS 26 does for pushed
+        // screens. The screen follows the finger over the list, then either
+        // finishes leaving or springs back.
+        .offset(x: dragX)
+        .gesture(swipeBack)
+    }
+
+    /// How far the screen has been dragged right.
+    @State private var dragX: CGFloat = 0
+    /// Set once per drag from its first movement: only a mostly-horizontal,
+    /// rightward drag moves the screen, so vertical flicks don't.
+    @State private var dragIsBack: Bool?
+
+    private var swipeBack: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { drag in
+                let t = drag.translation
+                if dragIsBack == nil { dragIsBack = t.width > abs(t.height) }
+                guard dragIsBack == true else { return }
+                dragX = max(0, t.width)
+            }
+            .onEnded { drag in
+                defer { dragIsBack = nil }
+                guard dragIsBack == true else { return }
+                let width = UIScreen.main.bounds.width
+                // Past a third of the way, or flicked hard enough to get past
+                // halfway on momentum.
+                if dragX > width / 3 || drag.predictedEndTranslation.width > width / 2 {
+                    onBack()
+                } else {
+                    withAnimation(.spring(duration: 0.3)) { dragX = 0 }
                 }
-        )
+            }
     }
 
     private var header: some View {
@@ -98,11 +124,12 @@ private struct StationArt: View {
     var body: some View {
         // Fit, not fill: station logos come in every shape. The frame is fixed
         // by the caller so a logo loading in doesn't move the name.
+        // Placeholder and image are both always there, and the image fades in
+        // over the placeholder when it arrives. Swapping one view for the
+        // other with `if let` inserts a view, and one inserted while the
+        // screen slides in is drawn in place instead of riding along.
         StationImage(url: url) { image in
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-            } else {
+            ZStack {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Palette.muted.opacity(0.2))
                     .overlay {
@@ -110,6 +137,13 @@ private struct StationArt: View {
                             .font(.system(size: 48))
                             .foregroundStyle(Palette.muted)
                     }
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
+                // Only the fade is animated. The stand-in pixel fills the
+                // square and a logo fits to its own shape, so animating the
+                // whole view would also shrink the logo into place.
+                Image(uiImage: image ?? UIImage.clearPixel).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
             }
         }
     }
