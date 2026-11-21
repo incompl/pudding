@@ -7,5 +7,13 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Some stations only stream over plain http. Every http URL is tried over
+	     https first (HTTPS.swift, StreamLoader), so this only lets the fallback
+	     through. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
 </dict>
 </plist>

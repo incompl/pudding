@@ -38,6 +38,11 @@ struct StationForm: View {
     /// Invalid, or an edit that changes nothing.
     private var canSave: Bool { station != nil && station != original }
 
+    /// A valid stream URL that starts out unencrypted.
+    private var isPlainHTTP: Bool {
+        Self.webURL(url).flatMap(URL.init(string:))?.scheme?.lowercased() == "http"
+    }
+
     /// The trimmed text when it's an http(s) URL with a host, else nil.
     private static func webURL(_ text: String) -> String? {
         let s = text.trimmingCharacters(in: .whitespaces)
@@ -49,7 +54,7 @@ struct StationForm: View {
 
     var body: some View {
         Form {
-            Group {
+            Section {
                 TextField("Name", text: $name)
                     .focused($focused, equals: .name)
                     .submitLabel(.next)
@@ -68,6 +73,17 @@ struct StationForm: View {
                     .autocorrectionDisabled()
                     .submitLabel(.done)
                     .onSubmit(save)
+            } footer: {
+                if isPlainHTTP {
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: "exclamationmark.circle")
+                            .font(.system(size: 24))
+                        Text("This URL isn't secure. Pudding tries https first and uses http only if the station doesn't support it.")
+                            .font(.system(size: 13))
+                    }
+                    .foregroundStyle(Palette.muted)
+                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 0, trailing: 0))
+                }
             }
             .foregroundStyle(Palette.fg)
             .listRowBackground(Palette.raised)

@@ -15,9 +15,6 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
 - [ ] **Give audio back to other apps.** `stop()` never calls
       `setActive(false, options: .notifyOthersOnDeactivation)`, so a paused
       podcast doesn't resume when the radio stops.
-- [ ] **http stations.** `StationForm` accepts `http://`, then ATS blocks it
-      with Apple's error text. Under the https-only decision, either reject http
-      in the form with a clear message or translate the ATS error.
 - [ ] **Playlist fetch timeout.** `StreamURL.resolve` uses
       `URLSession.shared` (60s default), so a slow .pls host shows
       "Connecting…" for a minute. Use ~10s.

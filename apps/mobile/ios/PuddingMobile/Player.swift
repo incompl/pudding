@@ -342,7 +342,8 @@ enum StreamURL {
         for _ in 0..<maxHops {
             let ext = url.pathExtension.lowercased()
             guard ["pls", "m3u", "m3u8"].contains(ext) else { return url }
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, answered) = try await HTTPS.data(from: url)
+            url = answered
             let body = String(decoding: data.prefix(64 * 1024), as: UTF8.self)
             // Real HLS: AVPlayer plays it directly.
             if body.contains("#EXT-X-") { return url }
@@ -355,7 +356,7 @@ enum StreamURL {
     }
 
     /// First stream URL in a PLS (`File1=…`) or M3U (bare line) body, https
-    /// first: App Transport Security blocks plain http.
+    /// first when the playlist offers both.
     static func firstStream(in body: String) -> URL? {
         var found: [String] = []
         for raw in body.split(whereSeparator: \.isNewline) {
