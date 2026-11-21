@@ -201,7 +201,7 @@ struct StationList: View {
                 withAnimation(slide) { showNowPlaying = true }
             } label: {
                 HStack(spacing: 10) {
-                    Artwork(url: station.image, size: 40)
+                    Artwork(url: station.image, name: station.name, size: 40)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(station.name)
                             .font(.system(size: 15, weight: .semibold))
@@ -300,7 +300,7 @@ private struct StationRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Artwork(url: station.image, editing: editing)
+            Artwork(url: station.image, name: station.name, editing: editing)
             // The accent marks the now-playing bar's station; the bar carries its
             // song and the pause button.
             Text(station.name)
@@ -322,24 +322,26 @@ private struct StationRow: View {
 
 private struct Artwork: View {
     let url: String?
+    /// Stands in for missing art as a monogram.
+    let name: String
     var size: CGFloat = 48
     /// Darkens the art under a pencil, for the station list's Edit mode.
     var editing = false
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         // Same always-both structure as Now Playing's art, so an image landing
         // during a slide doesn't insert a view.
         StationImage(url: url) { image in
             ZStack {
-                // No art: a neutral play button rather than an empty tile.
-                Circle()
-                    .fill(Palette.muted.opacity(0.2))
+                // No art: the station's initial on an accent tile. An identity,
+                // not a control; play/pause lives in the now-playing bar.
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Palette.accent)
                     .overlay {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: size * 0.36))
-                            .foregroundStyle(Palette.muted)
-                            // The triangle's centroid sits left of its box.
-                            .offset(x: size * 0.03)
+                        Text(initial)
+                            .font(.system(size: size * 0.5, weight: .semibold))
+                            .foregroundStyle(scheme == .dark ? Color.black : Color.white)
                     }
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
                 // Only the fade is animated, not the image's change of shape.
@@ -350,8 +352,8 @@ private struct Artwork: View {
             }
             .overlay {
                 // Says what a tap does in Edit mode. The whole row is the
-                // target; the art darkens so the white pencil reads on any
-                // image (and on the placeholder), in the art's own shape.
+                // target; the art (or monogram) darkens so the white pencil
+                // reads on anything.
                 // Always present and faded by opacity with its own animation:
                 // List rows don't reliably pick up the Edit toggle's
                 // withAnimation.
@@ -361,7 +363,7 @@ private struct Artwork: View {
                         .font(.system(size: 26, weight: .semibold))
                         .foregroundStyle(.white)
                 }
-                .clipShape(image == nil ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 6)))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .opacity(editing ? 1 : 0)
                 .animation(.easeInOut(duration: 0.25), value: editing)
                 .allowsHitTesting(false)
@@ -369,6 +371,11 @@ private struct Artwork: View {
             }
         }
         .frame(width: size, height: size)
+    }
+
+    /// The name's first letter or digit, so "(BBC) Radio 6" isn't "(".
+    private var initial: String {
+        name.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? ""
     }
 }
 
