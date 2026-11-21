@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The station list: tap to play and open Now Playing, swipe to delete, Edit
-/// to reorder, add, and tap a row to change it (the Alarms pattern).
+/// to delete, reorder, add, and tap a row to change it (the Alarms pattern).
 /// Deliberately no NavigationStack, toolbar or .searchable, which are where
 /// iOS 26 puts Liquid Glass; the header and search bar are drawn here instead.
 struct StationList: View {
@@ -86,13 +86,14 @@ struct StationList: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .listRowBackground(Palette.bg)
                         .listRowSeparator(.hidden)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                store.delete(row.id)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
+                }
+                // onDelete rather than swipeActions: one handler gives swipe to
+                // delete outside Edit and the red minus buttons inside it
+                // (swipeActions are off in Edit mode). Offsets are into the
+                // visible, possibly filtered, rows, so they go by id.
+                .onDelete { offsets in
+                    let rows = visibleRows
+                    for i in offsets { store.delete(rows[i].id) }
                 }
                 // Offsets in a filtered list aren't offsets in the full one, so
                 // reordering waits until the search is cleared.
@@ -104,7 +105,11 @@ struct StationList: View {
             .scrollDismissesKeyboard(.immediately)
             // A tap anywhere in the list ends the search, for when there's too
             // little to scroll. Simultaneous, so rows still get their taps.
-            .simultaneousGesture(TapGesture().onEnded { searching = false })
+            // Off in Edit mode (no search bar there): a tap gesture on the
+            // whole List swallows taps on the red minus buttons.
+            .simultaneousGesture(
+                TapGesture().onEnded { searching = false },
+                including: editMode.isEditing ? .subviews : .all)
             .overlay {
                 if isFiltering && visibleRows.isEmpty {
                     Text("No stations match")
