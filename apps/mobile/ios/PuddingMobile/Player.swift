@@ -8,6 +8,7 @@ import UIKit
 /// Live radio has no pause. "Pause" from the lock screen stops, and play starts
 /// the station again, so it picks up live rather than replaying a stale buffer.
 @MainActor
+@Observable
 final class Player: NSObject {
     static let shared = Player()
 
@@ -23,25 +24,20 @@ final class Player: NSObject {
         var error: String?
     }
 
-    /// Called on every state change.
-    var onChange: ((State) -> Void)?
-
+    /// The one observed property; views read it straight off `Player.shared`.
     private(set) var state = State() {
-        didSet {
-            onChange?(state)
-            updateNowPlaying()
-        }
+        didSet { updateNowPlaying() }
     }
 
-    private let player = AVPlayer()
-    private var start: Task<Void, Never>?
-    private var itemStatus: NSKeyValueObservation?
-    private var timeControl: NSKeyValueObservation?
+    @ObservationIgnored private let player = AVPlayer()
+    @ObservationIgnored private var start: Task<Void, Never>?
+    @ObservationIgnored private var itemStatus: NSKeyValueObservation?
+    @ObservationIgnored private var timeControl: NSKeyValueObservation?
     /// Feeds the current station to AVPlayer; nil for HLS or when stopped.
-    private var stream: StreamLoader?
-    private var artwork: (url: String, art: MPMediaItemArtwork?)?
+    @ObservationIgnored private var stream: StreamLoader?
+    @ObservationIgnored private var artwork: (url: String, art: MPMediaItemArtwork?)?
     /// Set when a call or Siri interrupts playback, so it resumes afterwards.
-    private var resumeAfterInterruption = false
+    @ObservationIgnored private var resumeAfterInterruption = false
 
     private override init() {
         super.init()

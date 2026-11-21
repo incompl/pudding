@@ -14,12 +14,6 @@ From the first full review (2026-11-18). Ordered by how likely each is to bite.
       unplugged through `AVAudioSession.routeChangeNotification`
       (`.oldDeviceUnavailable`) and stop inferring it from `.paused`. Verify on a
       device: play, trigger Siri or call the phone.
-- [ ] **Store can lose the player.** `StationStore.init()` sets
-      `Player.shared.onChange`, and `@State var store = StationStore()` re-runs
-      that init whenever `StationList` is re-created (only the first instance is
-      kept). A throwaway store overwrites `onChange` with a dead weak ref and the
-      real one stops updating. Latent today (root view). Fix: make `Player`
-      `@Observable` and read `Player.shared.state` directly; drop `onChange`.
 - [ ] **Decode failure wipes stations.** `Stations.load()` reseeds and saves
       defaults when decoding fails, so a future required field on `Station`
       replaces everyone's list. Reseed only when the key is missing; on a decode

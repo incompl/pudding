@@ -392,11 +392,11 @@ final class StationStore {
     }
 
     private(set) var rows: [Row]
-    private(set) var player = Player.shared.state
+    /// Read through so views observe `Player` directly; nothing to subscribe.
+    var player: Player.State { Player.shared.state }
 
     init() {
         rows = Stations.load().map { Row(station: $0) }
-        Player.shared.onChange = { [weak self] state in self?.player = state }
     }
 
     private var isOn: Bool { player.status == .playing || player.status == .loading }
