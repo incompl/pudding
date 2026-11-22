@@ -306,9 +306,7 @@ private struct StationRow: View {
             // The accent marks the now-playing bar's station; the bar carries its
             // song and the pause button.
             Text(station.name)
-                // Semibold when accented: thin accent text loses contrast on
-                // some themes.
-                .font(.body.weight(isActive ? .semibold : .regular))
+                .font(.body)
                 .foregroundStyle(isActive ? Palette.accent : Palette.fg)
             Spacer(minLength: 0)
         }
