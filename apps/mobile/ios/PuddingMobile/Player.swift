@@ -40,9 +40,6 @@ final class Player: NSObject {
     @ObservationIgnored private var itemStatus: NSKeyValueObservation?
     @ObservationIgnored private var timeControl: NSKeyValueObservation?
     @ObservationIgnored private var loadedRanges: NSKeyValueObservation?
-    /// Debug logging of the item's buffer state.
-    @ObservationIgnored private var bufferWatch: [NSKeyValueObservation] = []
-    @ObservationIgnored private var waitTrace: Task<Void, Never>?
     /// Feeds the current station to AVPlayer; nil for HLS or when stopped.
     @ObservationIgnored private var stream: StreamLoader?
     @ObservationIgnored private var artwork: (url: String, art: MPMediaItemArtwork?)?
@@ -139,8 +136,6 @@ final class Player: NSObject {
     /// and for interruptions, where the system has already taken the session.
     private func halt() {
         Log.player.info("halt from status=\(String(describing: self.state.status), privacy: .public)")
-        bufferWatch = []
-        waitTrace?.cancel()
         start?.cancel()
         start = nil
         itemStatus = nil
@@ -175,27 +170,6 @@ final class Player: NSObject {
     // MARK: AVPlayer
 
     private func begin(_ item: AVPlayerItem) {
-        waitTrace?.cancel()
-        waitTrace = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
-                guard let self, self.state.status == .loading,
-                      let item = self.player.currentItem else { continue }
-                Log.player.info(
-                    "waiting: reason=\(self.player.reasonForWaitingToPlay?.rawValue ?? "-", privacy: .public) buffered=\(Self.buffered(item), privacy: .public) at=\(item.currentTime().seconds) keepUp=\(item.isPlaybackLikelyToKeepUp) empty=\(item.isPlaybackBufferEmpty) rate=\(self.player.rate)")
-            }
-        }
-        bufferWatch = [
-            item.observe(\.isPlaybackLikelyToKeepUp) { @Sendable item, _ in
-                Log.player.debug("likelyToKeepUp=\(item.isPlaybackLikelyToKeepUp)")
-            },
-            item.observe(\.isPlaybackBufferEmpty) { @Sendable item, _ in
-                Log.player.debug("bufferEmpty=\(item.isPlaybackBufferEmpty)")
-            },
-            item.observe(\.isPlaybackBufferFull) { @Sendable item, _ in
-                Log.player.debug("bufferFull=\(item.isPlaybackBufferFull)")
-            },
-        ]
         itemStatus = item.observe(\.status) { @Sendable [weak self] item, _ in
             Log.player.info(
                 "item status=\(item.status.rawValue) error=\(item.error?.localizedDescription ?? "-", privacy: .public)")
@@ -274,12 +248,7 @@ final class Player: NSObject {
 
     private func fail(_ message: String) {
         Log.player.error("fail: \(message, privacy: .public)")
-        waitTrace?.cancel()
-        start?.cancel()
-        itemStatus = nil
-        loadedRanges = nil
-        stopStream()
-        player.replaceCurrentItem(with: nil)
+        halt()
         releaseSession()
         state = State(status: .error, station: state.station, error: message)
     }

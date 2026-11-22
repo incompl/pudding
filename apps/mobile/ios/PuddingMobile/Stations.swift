@@ -19,12 +19,18 @@ struct Station: Codable, Equatable {
 /// "Bundle default stations" phase copies into the app.
 enum Stations {
     private static let key = "stations"
+    /// Where undecodable data is kept (see `load`).
+    private static let unreadableKey = "stations.unreadable"
 
     static func load() -> [Station] {
         if let data = UserDefaults.standard.data(forKey: key) {
-            // Undecodable data (e.g. a future schema) is left in place rather
-            // than overwritten, so a later build can still migrate it.
-            return (try? JSONDecoder().decode([Station].self, from: data)) ?? defaults()
+            if let stations = try? JSONDecoder().decode([Station].self, from: data) {
+                return stations
+            }
+            // Undecodable data (e.g. a future schema) is copied aside before
+            // the first save replaces it, so a later build can still migrate it.
+            UserDefaults.standard.set(data, forKey: unreadableKey)
+            return defaults()
         }
         let seeded = defaults()
         save(seeded)

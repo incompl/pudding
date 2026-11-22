@@ -65,16 +65,17 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     /// When the connection dropped, during an outage; nil while connected.
     private var droppedAt: ContinuousClock.Instant?
     private var retryDelay = StreamLoader.retryInitial
+    /// Why the current attempt failed, when the server said so: its own
+    /// rejection ends in a cancel, whose error says nothing.
+    private var attemptError: Error?
     private var error: Error?
     private var cancelled = false
     private var last: String?
     private var onTitle: (@MainActor @Sendable (String) -> Void)?
     private var onFailure: (@MainActor @Sendable (String) -> Void)?
-    /// Debug logging: which connection this is, and how much it has sent.
+    /// For the log: which connection this is, and how much it has sent.
     private var attempt = 0
     private var received = 0
-    /// Serves left to log after a reconnect.
-    private var traceServes = 0
 
     init(url: URL) {
         self.url = url
@@ -133,6 +134,7 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     private func connect() {
         guard !cancelled else { return }
         parser = nil
+        attemptError = nil
         attempt += 1
         received = 0
         Log.stream.info(
@@ -179,9 +181,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest
     ) -> Bool {
         guard !cancelled else { return false }
-        let data = loadingRequest.dataRequest
-        Log.stream.debug(
-            "AVPlayer read offset=\(data?.requestedOffset ?? -1) length=\(data?.requestedLength ?? -1) toEnd=\(data?.requestsAllDataToEndOfResource ?? false) info=\(loadingRequest.contentInformationRequest != nil) have=\(self.start)..<\(self.start + Int64(self.audio.count)) pending=\(self.requests.count)")
         requests.append(loadingRequest)
         serve()
         return true
@@ -191,8 +190,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         _ resourceLoader: AVAssetResourceLoader,
         didCancel loadingRequest: AVAssetResourceLoadingRequest
     ) {
-        Log.stream.debug(
-            "AVPlayer cancelled read at \(loadingRequest.dataRequest?.currentOffset ?? -1)")
         requests.removeAll { $0 === loadingRequest }
     }
 
@@ -229,13 +226,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
                 let from = audio.startIndex + Int(offset - start)
                 let to = audio.startIndex + Int(min(end, available) - start)
                 data.respond(with: audio.subdata(in: from..<to))
-                if traceServes > 0 {
-                    traceServes -= 1
-                    Log.stream.info("served \(to - from) bytes at \(offset), now at \(data.currentOffset) of \(end)")
-                }
-            } else if traceServes > 0 {
-                traceServes -= 1
-                Log.stream.info("read at \(offset) waiting, have up to \(available)")
             }
             if data.currentOffset >= end {
                 request.finishLoading()
@@ -262,7 +252,13 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     ) {
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         Log.stream.info(
-            "response #\(self.attempt) status=\(status) type=\(response.mimeType ?? "-", privacy: .public) current=\(session === self.session) cancelled=\(self.cancelled)")
+            "response #\(self.attempt) status=\(status) type=\(response.mimeType ?? "-", privacy: .public)")
+        // A connection already replaced (by the http fallback) whose answer
+        // was queued before it was cancelled.
+        guard session === self.session, !cancelled else {
+            completionHandler(.cancel)
+            return
+        }
         if upgrading {
             guard HTTPS.accepts(response) else {
                 completionHandler(.cancel)
@@ -275,9 +271,10 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         }
         let http = response as? HTTPURLResponse
         if let status = http?.statusCode, !(200..<300).contains(status) {
-            completionHandler(.cancel)
+            let rejection = PlayError("The station answered \(status)")
             // Mid-outage it's one more failed attempt (see didCompleteWithError).
-            if droppedAt == nil { fail(PlayError("The station answered \(status)")) }
+            if droppedAt == nil { fail(rejection) } else { attemptError = rejection }
+            completionHandler(.cancel)
             return
         }
         if let value = http?.value(forHTTPHeaderField: "icy-metaint"),
@@ -293,19 +290,10 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard !cancelled else { return }
-        if session !== self.session {
-            Log.stream.error("data from a stale session (\(data.count) bytes)")
-        }
+        guard session === self.session, !cancelled else { return }
         if received == 0 {
             Log.stream.info(
-                "first data #\(self.attempt): \(data.count) bytes, outage=\(self.outageDescription, privacy: .public), pending reads=\(self.requests.count)")
-            if droppedAt != nil { traceServes = 8 }
-            for request in requests {
-                let d = request.dataRequest
-                Log.stream.info(
-                    "  pending read requested=\(d?.requestedOffset ?? -1)+\(d?.requestedLength ?? -1) toEnd=\(d?.requestsAllDataToEndOfResource ?? false) current=\(d?.currentOffset ?? -1) have=\(self.start)..<\(self.start + Int64(self.audio.count)) cancelled=\(request.isCancelled) finished=\(request.isFinished)")
-            }
+                "first data #\(self.attempt): \(data.count) bytes, outage=\(self.outageDescription, privacy: .public)")
         }
         received += data.count
         droppedAt = nil
@@ -347,7 +335,7 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
             // iOS's own wording for how the last attempt failed ("The
             // Internet connection appears to be offline."). A server that
             // just closed the connection has no error; say so the same way.
-            fail(error ?? URLError(.networkConnectionLost))
+            fail(attemptError ?? error ?? URLError(.networkConnectionLost))
             return
         }
         let delay = retryDelay
