@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 
 /// The now-playing screen, after desktop's radio hero: station art (when the
@@ -88,6 +89,14 @@ struct NowPlaying: View {
             }
             .accessibilityLabel("Back")
             Spacer()
+            // The system centers its icon in the box, where the chevron sits
+            // at its box's leading edge. Shifted so the icon's ink is as far
+            // from the right edge as the chevron's is from the left (measured:
+            // 17.5pt vs 29pt), and down half a point to share the chevron's
+            // vertical center.
+            RoutePicker()
+                .frame(width: 44, height: 44)
+                .offset(x: 11.5, y: 0.5)
         }
         .foregroundStyle(Palette.accent)
         .padding(.horizontal, 16)
@@ -139,6 +148,23 @@ struct NowPlaying: View {
         case .stopped:
             nil
         }
+    }
+}
+
+/// The system AirPlay button: it draws the icon, opens the route sheet, and
+/// moves AVPlayer to whatever is picked. Only the colors are ours, and they're
+/// set on every update so a theme change reaches it.
+private struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let picker = AVRoutePickerView()
+        picker.prioritizesVideoDevices = false
+        return picker
+    }
+
+    func updateUIView(_ picker: AVRoutePickerView, context: Context) {
+        let accent = UIColor(Palette.accent)
+        picker.tintColor = accent
+        picker.activeTintColor = accent
     }
 }
 
@@ -218,6 +244,8 @@ private struct StreamMeta: View {
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
+        // Copyable, as on desktop: long-press the song or artist for Copy.
+        .textSelection(.enabled)
         .opacity(visible ? 1 : 0)
         .onChange(of: meta) { _, next in show(next) }
     }
