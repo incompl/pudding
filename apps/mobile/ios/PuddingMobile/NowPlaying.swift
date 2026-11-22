@@ -140,7 +140,7 @@ struct NowPlaying: View {
     private var meta: StreamMeta.Content? {
         switch player.status {
         case .loading:
-            .init(song: "Connecting…", artist: nil, isError: false)
+            .init(song: player.waitingLabel, artist: nil, isError: false)
         case .error:
             .init(song: player.error ?? "Couldn't play this station", artist: nil, isError: true)
         case .playing:
@@ -216,6 +216,9 @@ private struct StreamMeta: View {
     @State private var shown: Content?
     @State private var visible: Bool
     @State private var swap: Task<Void, Never>?
+    /// Errors are sentences, not titles: a narrower column breaks them into
+    /// two balanced lines instead of one long line and a short tail.
+    @ScaledMetric(relativeTo: .body) private var errorWidth: CGFloat = 220
 
     /// Starts already showing whatever is current, so on the push it's part of
     /// the screen's first frame and slides in with it. Filling it in from
@@ -233,7 +236,8 @@ private struct StreamMeta: View {
                 Text(shown.song)
                     .font(.body)
                     .foregroundStyle(shown.isError ? Palette.accent : Palette.fg)
-                    .lineLimit(2)
+                    .lineLimit(shown.isError ? 3 : 2)
+                    .frame(maxWidth: shown.isError ? errorWidth : nil)
                 if let artist = shown.artist {
                     Text(artist)
                         .font(.subheadline.italic())

@@ -192,7 +192,7 @@ struct StationList: View {
     private func nowPlayingBar(_ station: Station, player: Player.State) -> some View {
         let isOn = player.status == .playing || player.status == .loading
         let detail: String? = switch player.status {
-        case .loading: "Connecting…"
+        case .loading: player.waitingLabel
         case .error: player.error ?? "Couldn't play this station"
         case .playing: [player.artist, player.song].compactMap { $0 }.joined(separator: " — ")
         case .stopped: nil

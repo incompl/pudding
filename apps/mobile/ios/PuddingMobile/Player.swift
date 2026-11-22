@@ -22,6 +22,12 @@ final class Player: NSObject {
         var song: String?
         var artist: String?
         var error: String?
+        /// Set once the station is heard, so a later wait for audio reads as
+        /// the stream dropping rather than starting.
+        var hasPlayed = false
+
+        /// What to show while waiting for audio.
+        var waitingLabel: String { hasPlayed ? "Reconnecting…" : "Connecting…" }
     }
 
     /// The one observed property; views read it straight off `Player.shared`.
@@ -33,6 +39,10 @@ final class Player: NSObject {
     @ObservationIgnored private var start: Task<Void, Never>?
     @ObservationIgnored private var itemStatus: NSKeyValueObservation?
     @ObservationIgnored private var timeControl: NSKeyValueObservation?
+    @ObservationIgnored private var loadedRanges: NSKeyValueObservation?
+    /// Debug logging of the item's buffer state.
+    @ObservationIgnored private var bufferWatch: [NSKeyValueObservation] = []
+    @ObservationIgnored private var waitTrace: Task<Void, Never>?
     /// Feeds the current station to AVPlayer; nil for HLS or when stopped.
     @ObservationIgnored private var stream: StreamLoader?
     @ObservationIgnored private var artwork: (url: String, art: MPMediaItemArtwork?)?
@@ -64,6 +74,7 @@ final class Player: NSObject {
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
         ) { [weak self] note in
             let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            Log.player.info("route change reason=\(reason ?? 999)")
             guard reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue
             else { return }
             MainActor.assumeIsolated { self?.stop() }
@@ -73,15 +84,30 @@ final class Player: NSObject {
             forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main
         ) { [weak self] note in
             let item = note.object as? AVPlayerItem
+            Log.player.info("didPlayToEnd")
             MainActor.assumeIsolated { self?.ended(item, error: nil) }
         }
         center.addObserver(
             forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main
         ) { [weak self] note in
             let item = note.object as? AVPlayerItem
-            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
-            let message = error?.localizedDescription ?? "The station stopped playing"
+            let error = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
+            Log.player.error(
+                "failedToPlayToEnd: \(error.map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "no error", privacy: .public)")
+            let message = (error ?? URLError(.networkConnectionLost) as NSError).localizedDescription
             MainActor.assumeIsolated { self?.ended(item, error: message) }
+        }
+        center.addObserver(
+            forName: AVPlayerItem.playbackStalledNotification, object: nil, queue: .main
+        ) { _ in
+            Log.player.info("playbackStalled")
+        }
+        center.addObserver(
+            forName: AVPlayerItem.newErrorLogEntryNotification, object: nil, queue: .main
+        ) { note in
+            guard let event = (note.object as? AVPlayerItem)?.errorLog()?.events.last else { return }
+            Log.player.error(
+                "item error log: \(event.errorDomain, privacy: .public) \(event.errorStatusCode) \(event.errorComment ?? "-", privacy: .public)")
         }
     }
 
@@ -112,9 +138,13 @@ final class Player: NSObject {
     /// Tears down playback but keeps the audio session, for switching stations
     /// and for interruptions, where the system has already taken the session.
     private func halt() {
+        Log.player.info("halt from status=\(String(describing: self.state.status), privacy: .public)")
+        bufferWatch = []
+        waitTrace?.cancel()
         start?.cancel()
         start = nil
         itemStatus = nil
+        loadedRanges = nil
         stopStream()
         resumeAfterInterruption = false
         player.replaceCurrentItem(with: nil)
@@ -145,7 +175,30 @@ final class Player: NSObject {
     // MARK: AVPlayer
 
     private func begin(_ item: AVPlayerItem) {
+        waitTrace?.cancel()
+        waitTrace = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard let self, self.state.status == .loading,
+                      let item = self.player.currentItem else { continue }
+                Log.player.info(
+                    "waiting: reason=\(self.player.reasonForWaitingToPlay?.rawValue ?? "-", privacy: .public) buffered=\(Self.buffered(item), privacy: .public) at=\(item.currentTime().seconds) keepUp=\(item.isPlaybackLikelyToKeepUp) empty=\(item.isPlaybackBufferEmpty) rate=\(self.player.rate)")
+            }
+        }
+        bufferWatch = [
+            item.observe(\.isPlaybackLikelyToKeepUp) { @Sendable item, _ in
+                Log.player.debug("likelyToKeepUp=\(item.isPlaybackLikelyToKeepUp)")
+            },
+            item.observe(\.isPlaybackBufferEmpty) { @Sendable item, _ in
+                Log.player.debug("bufferEmpty=\(item.isPlaybackBufferEmpty)")
+            },
+            item.observe(\.isPlaybackBufferFull) { @Sendable item, _ in
+                Log.player.debug("bufferFull=\(item.isPlaybackBufferFull)")
+            },
+        ]
         itemStatus = item.observe(\.status) { @Sendable [weak self] item, _ in
+            Log.player.info(
+                "item status=\(item.status.rawValue) error=\(item.error?.localizedDescription ?? "-", privacy: .public)")
             guard item.status == .failed else { return }
             let message = item.error?.localizedDescription ?? "Couldn't play this station"
             Task { @MainActor in
@@ -154,14 +207,46 @@ final class Player: NSObject {
                 self.fail(message)
             }
         }
+        loadedRanges = item.observe(\.loadedTimeRanges) { @Sendable [weak self] item, _ in
+            Task { @MainActor in self?.resumeIfBuffered(item) }
+        }
         player.replaceCurrentItem(with: item)
         player.play()
     }
 
+    /// Audio buffered past the playhead that's enough to resume a stalled
+    /// live stream.
+    private static let resumeAhead: Double = 3
+
+    /// AVPlayer resumes after a stall once it predicts it can play to the end
+    /// without stalling again. A live stream arrives at exactly playback speed
+    /// and its "end" is the made-up length StreamLoader gives it, so after the
+    /// second stall in an item that prediction never comes true: it sat on
+    /// minutes of buffered audio, "Reconnecting…" forever. A live stream has
+    /// no end to reach, so resume on a few seconds of audio instead.
+    private func resumeIfBuffered(_ item: AVPlayerItem) {
+        guard item === player.currentItem,
+              player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              player.reasonForWaitingToPlay == .toMinimizeStalls
+        else { return }
+        let now = item.currentTime()
+        guard let range = item.loadedTimeRanges.map(\.timeRangeValue)
+                .first(where: { $0.containsTime(now) }),
+              (range.end - now).seconds >= Self.resumeAhead
+        else { return }
+        Log.player.info("resuming with \((range.end - now).seconds)s buffered")
+        player.playImmediately(atRate: 1)
+    }
+
     private func timeControlChanged() {
+        let item = player.currentItem
+        Log.player.info(
+            "timeControl=\(self.player.timeControlStatus.rawValue) reason=\(self.player.reasonForWaitingToPlay?.rawValue ?? "-", privacy: .public) status=\(String(describing: self.state.status), privacy: .public) item=\(item != nil) buffered=\(Self.buffered(item), privacy: .public) at=\(item?.currentTime().seconds ?? -1)")
         guard player.currentItem != nil, state.status != .error else { return }
         switch player.timeControlStatus {
-        case .playing: state.status = .playing
+        case .playing:
+            state.status = .playing
+            state.hasPlayed = true
         case .waitingToPlayAtSpecifiedRate: state.status = .loading
         // We never pause AVPlayer, so this is the system: an interruption, a
         // route change, the stream ending or failing. Each has its own
@@ -173,14 +258,26 @@ final class Player: NSObject {
         }
     }
 
+    /// The loaded ranges, for the log: "start+duration" in seconds.
+    private static func buffered(_ item: AVPlayerItem?) -> String {
+        guard let ranges = item?.loadedTimeRanges, !ranges.isEmpty else { return "none" }
+        return ranges.map {
+            let r = $0.timeRangeValue
+            return String(format: "%.1f+%.1f", r.start.seconds, r.duration.seconds)
+        }.joined(separator: ",")
+    }
+
     private func ended(_ item: AVPlayerItem?, error: String?) {
         guard let item, item === player.currentItem else { return }
         if let error { fail(error) } else { stop() }
     }
 
     private func fail(_ message: String) {
+        Log.player.error("fail: \(message, privacy: .public)")
+        waitTrace?.cancel()
         start?.cancel()
         itemStatus = nil
+        loadedRanges = nil
         stopStream()
         player.replaceCurrentItem(with: nil)
         releaseSession()
@@ -191,6 +288,8 @@ final class Player: NSObject {
         _ type: AVAudioSession.InterruptionType,
         _ options: AVAudioSession.InterruptionOptions
     ) {
+        Log.player.info(
+            "interruption \(type == .began ? "began" : "ended", privacy: .public) shouldResume=\(options.contains(.shouldResume))")
         switch type {
         case .began:
             let wasPlaying = state.status == .playing || state.status == .loading
@@ -285,6 +384,9 @@ extension Player {
             // A title from the station before this one arriving late.
             guard let self, let source, self.stream === source else { return }
             self.streamTitle(title)
+        } onFailure: { [weak self, weak source] message in
+            guard let self, let source, self.stream === source else { return }
+            self.fail(message)
         }
         stream = source
         return AVPlayerItem(asset: source.asset())
