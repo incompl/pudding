@@ -95,9 +95,12 @@ struct StationList: View {
                     let rows = visibleRows
                     for i in offsets { store.delete(rows[i].id) }
                 }
-                // Offsets in a filtered list aren't offsets in the full one, so
-                // reordering waits until the search is cleared.
-                .onMove(perform: isFiltering ? nil : { store.move(from: $0, to: $1) })
+                // Reordering is Edit mode only: a handler here would also turn
+                // on long-press drag outside Edit, which SwiftUI does by
+                // default. Offsets in a filtered list aren't offsets in the
+                // full one, so it also waits until the search is cleared.
+                .onMove(perform: editMode.isEditing && !isFiltering
+                    ? { store.move(from: $0, to: $1) } : nil)
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
