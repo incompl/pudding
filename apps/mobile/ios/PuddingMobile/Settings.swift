@@ -50,6 +50,8 @@ struct SettingsView: View {
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 4)
+        // Opaque so the form doesn't show through when it scrolls under.
+        .background(Palette.panel)
     }
 
     /// A menu of one mode's themes. Toggles rather than a Picker so choosing

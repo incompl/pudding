@@ -122,6 +122,8 @@ struct StationForm: View {
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 4)
+        // Opaque so the form doesn't show through when it scrolls under.
+        .background(Palette.panel)
     }
 
     private func save() {
