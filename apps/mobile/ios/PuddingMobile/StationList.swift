@@ -286,7 +286,7 @@ struct StationList: View {
         .font(.body)
         .padding(.horizontal, 10)
         .frame(minHeight: 36)
-        .background(Palette.muted.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .onTapGesture { searching = true }
         .padding(.horizontal, 16)
