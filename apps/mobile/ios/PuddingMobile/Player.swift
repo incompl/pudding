@@ -111,8 +111,11 @@ final class Player: NSObject {
     // MARK: Controls
 
     func play(_ station: Station) {
+        // Resuming the same station keeps the last song up until the stream
+        // sends its own, as desktop does; another station starts clean.
+        let kept = station.isSame(as: state.station) ? state : State()
         halt()
-        state = State(status: .loading, station: station)
+        state = State(status: .loading, station: station, song: kept.song, artist: kept.artist)
         start = Task {
             do {
                 let url = try await StreamURL.resolve(station.url)
@@ -143,8 +146,11 @@ final class Player: NSObject {
         stopStream()
         resumeAfterInterruption = false
         player.replaceCurrentItem(with: nil)
+        // The song stays through a stop (the pause button), as on desktop:
+        // pausing leaves what was playing on screen.
         if state.status != .stopped {
-            state = State(status: .stopped, station: state.station)
+            state = State(
+                status: .stopped, station: state.station, song: state.song, artist: state.artist)
         }
     }
 
