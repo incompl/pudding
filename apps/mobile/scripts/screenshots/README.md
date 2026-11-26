@@ -68,6 +68,10 @@ and captures macOS windows, and mobile launches a simulator app into a fixture.
 
 ## Adding a scene
 
-Add an entry to `screens` (or `posters`) in `scenes.mjs`. If it needs a state
+Add an entry to `screens` (or `posters`) in `scenes.mjs`. A poster with
+`faces` instead of a `fixture` (see `03-themes`) is one launch per face, each
+with its own `args` and `fixture`, tiled two by two and filled down each column.
+The run fails if any two faces capture identically, which means a launch
+argument never reached the app. If it needs a state
 the fixture can't express yet, add a field to `Fixture` and set it up in
 `Fixture.stage()` or `StationList.init`.

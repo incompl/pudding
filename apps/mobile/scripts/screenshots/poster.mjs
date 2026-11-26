@@ -21,14 +21,40 @@ const FRAME = { width: SCREEN.width / SCALE, height: SCREEN.height / SCALE };
 // The screen, as drawn on the poster. The capture keeps its proportions, so
 // the width decides everything else.
 const SHOT_WIDTH = 336;
-const SHOT_HEIGHT = Math.round(SHOT_WIDTH * SCREEN.height / SCREEN.width);
-const SHOT_TOP = FRAME.height - SHOT_HEIGHT - 44;
+const ASPECT = SCREEN.height / SCREEN.width;
+const SHOT_BOTTOM = 44;
+
+// A poster with several faces tiles them two by two, filled down each column
+// (desktop's themes poster puts one mode per column), with one gap on both axes
+// and the caption's own side margins. The bottom margin is the single
+// screen's, so the set's phones all stand on the same line.
+const GRID_SIDE = 28;
+const GRID_GAP = 20;
+
+/** Where each capture sits, in CSS px. */
+function slots(count) {
+  if (count === 1) {
+    const height = Math.round(SHOT_WIDTH * ASPECT);
+    return [{ left: (FRAME.width - SHOT_WIDTH) / 2, top: FRAME.height - height - SHOT_BOTTOM, width: SHOT_WIDTH, height }];
+  }
+  if (count !== 4) throw new Error(`A poster tiles one capture or four, not ${count}`);
+  const width = (FRAME.width - GRID_SIDE * 2 - GRID_GAP) / 2;
+  const height = width * ASPECT;
+  const top = FRAME.height - SHOT_BOTTOM - height * 2 - GRID_GAP;
+  return [0, 1, 2, 3].map((i) => ({
+    left: GRID_SIDE + Math.floor(i / 2) * (width + GRID_GAP),
+    top: top + (i % 2) * (height + GRID_GAP),
+    width, height,
+  }));
+}
 
 // The headline is centred in the band above the screen, as on desktop, and
 // each margin has to keep at least this much. Two lines fit; a third fails.
 const CAPTION_CLEARANCE = 20;
 
-function html({ headline }, captureURL) {
+function html({ headline }, captureURLs) {
+  const placed = slots(captureURLs.length);
+  const band = Math.min(...placed.map((slot) => slot.top));
   return `<!doctype html><meta charset="utf-8"><title>poster</title><style>
   html, body { margin: 0; padding: 0; }
   body {
@@ -41,7 +67,7 @@ function html({ headline }, captureURL) {
     -webkit-font-smoothing: antialiased;
   }
   .caption {
-    position: absolute; left: 28px; right: 28px; top: 0; height: ${SHOT_TOP}px;
+    position: absolute; left: 28px; right: 28px; top: 0; height: ${band}px;
     display: flex; align-items: center; justify-content: center; text-align: center;
   }
   /* Desktop's 54px on a 1280px frame is about 4% of its width; this is 9%,
@@ -51,32 +77,42 @@ function html({ headline }, captureURL) {
      --mask=alpha), so a drop-shadow follows the real corners and nothing here
      has to know their radius. Same two-layer lift as desktop's windows. */
   img {
-    position: absolute; left: ${(FRAME.width - SHOT_WIDTH) / 2}px; top: ${SHOT_TOP}px;
-    width: ${SHOT_WIDTH}px; height: ${SHOT_HEIGHT}px;
+    position: absolute;
     filter: drop-shadow(0 16px 36px rgba(26, 32, 20, 0.42)) drop-shadow(0 2px 6px rgba(26, 32, 20, 0.30));
   }
 </style>
 <div class="caption"><h1>${escapeHTML(headline)}</h1></div>
-<img src="${captureURL}">`;
+${captureURLs.map((url, i) => `<img src="${url}" style="left: ${placed[i].left}px; top: ${placed[i].top}px; ` +
+  `width: ${placed[i].width}px; height: ${placed[i].height}px;">`).join('\n')}`;
 }
 
 const escapeHTML = (text) => text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
 
-/** Each item is `{ poster, capture }`; returns the encoded PNG for each, in order. */
+/** Each item is `{ poster, captures }`; returns the encoded PNG for each, in order. */
 export async function renderPosters(items) {
   const browser = await webkit.launch();
   try {
     const page = await browser.newPage({ deviceScaleFactor: SCALE, viewport: FRAME });
     const out = [];
-    for (const { poster, capture } of items) {
-      const url = `data:image/png;base64,${(await readFile(capture)).toString('base64')}`;
-      await page.setContent(html(poster, url), { waitUntil: 'load' });
+    for (const { poster, captures } of items) {
+      const shots = await Promise.all(captures.map((file) => readFile(file)));
+      // The faces of a poster exist to differ. Two identical captures mean a
+      // launch argument never reached the app, and the poster would show one
+      // colour twice under a headline about choosing colours.
+      const pixels = shots.map((bytes) => decodePNG(bytes).data);
+      for (const [i, a] of pixels.entries()) {
+        const twin = pixels.findIndex((b, j) => j > i && b.equals(a));
+        if (twin >= 0) throw new Error(`${poster.id}: ${poster.faces[i].id} and ${poster.faces[twin].id} captured identically`);
+      }
+      const urls = shots.map((bytes) => `data:image/png;base64,${bytes.toString('base64')}`);
+      const band = Math.min(...slots(urls.length).map((slot) => slot.top));
+      await page.setContent(html(poster, urls), { waitUntil: 'load' });
       await page.evaluate(() => document.fonts.ready);
       const box = await page.evaluate(() => {
         const r = document.querySelector('h1').getBoundingClientRect();
         return { top: r.top, bottom: r.bottom };
       });
-      const margins = [box.top, SHOT_TOP - box.bottom];
+      const margins = [box.top, band - box.bottom];
       if (Math.min(...margins) < CAPTION_CLEARANCE) {
         throw new Error(`${poster.id}'s headline leaves ${margins.map((m) => m.toFixed(1)).join('px and ')}px ` +
           `around it, under the ${CAPTION_CLEARANCE}px each side needs. Shorten the copy.`);

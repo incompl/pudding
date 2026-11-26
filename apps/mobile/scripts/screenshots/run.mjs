@@ -41,23 +41,26 @@ if (!opts['skip-build']) {
 }
 const device = await prepare();
 
-// The testing set captures every scene both ways up; a poster is portrait.
+// The testing set captures every scene both ways up; a poster is portrait. A
+// poster with `faces` is one capture per face, each its own launch.
 const orientations = mode === 'posters' ? ['portrait'] : ['portrait', 'landscape'];
-const jobs = scenes.flatMap((scene) => orientations.map((orientation) => ({ scene, orientation })));
+const jobs = scenes.flatMap((scene) => (scene.faces ?? [null]).flatMap((face) =>
+  orientations.map((orientation) => ({ scene, face, orientation }))));
 
 const captures = [];
-for (const [i, { scene, orientation }] of jobs.entries()) {
+for (const [i, { scene, face, orientation }] of jobs.entries()) {
   const landscape = orientation === 'landscape';
-  const id = `${scene.id}${landscape ? '-landscape' : ''}`;
+  const shot = face ?? scene;
+  const id = `${scene.id}${face ? `-${face.id}` : ''}${landscape ? '-landscape' : ''}`;
   const name = mode === 'posters' ? `${id}-capture` : `${String(all.indexOf(scene) + 1).padStart(2, '0')}-${id}`;
   const fixtureFile = path.join(runDir, 'fixtures', `${id}.json`);
   await writeFile(fixtureFile, JSON.stringify(
-    { images: fixtureImages, ...scene.fixture, ...(landscape && { orientation }) }, null, 2));
+    { images: fixtureImages, ...shot.fixture, ...(landscape && { orientation }) }, null, 2));
   const out = path.join(runDir, `${name}.png`);
   process.stdout.write(`[${i + 1}/${jobs.length}] ${id}… `);
   await capture(device, {
     fixtureFile, out, landscape,
-    args: scene.args, contentSize: scene.contentSize,
+    args: shot.args, contentSize: shot.contentSize,
     // Posters want the screen's own rounded corners to cast a shadow from.
     mask: mode === 'posters' ? 'alpha' : 'ignored',
   });
@@ -70,10 +73,11 @@ if (mode === 'screens') {
   await writeFile(path.join(runDir, 'index.html'), contactSheet(captures));
   console.log(`\n${captures.length} screenshots in ${runDir}\nContact sheet: ${path.join(runDir, 'index.html')}`);
 } else {
-  const rendered = await renderPosters(captures.map(({ scene, file }) => ({ poster: scene, capture: file })));
+  const groups = [...Map.groupBy(captures, (c) => c.scene)];
+  const rendered = await renderPosters(groups.map(([scene, shots]) => ({ poster: scene, captures: shots.map((s) => s.file) })));
   const dir = path.join(MOBILE, 'app-store/posters');
   await mkdir(dir, { recursive: true });
-  for (const [i, { scene }] of captures.entries()) {
+  for (const [i, [scene]] of groups.entries()) {
     const target = path.join(dir, `${scene.id}.png`);
     const before = await readFile(target).catch(() => null);
     // Only a change in pixels rewrites the file, so git diff after a run is

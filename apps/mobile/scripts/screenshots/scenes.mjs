@@ -112,20 +112,55 @@ export const screens = [
   { id: 'nowplaying-text-ax5', contentSize: 'accessibility-extra-extra-extra-large', fixture: { stations: STATIONS, player: playing(0), screen: 'nowPlaying' } },
 ];
 
+// The lead poster's Now Playing, which the themes poster repeats in each
+// appearance. The cover is desktop's lead-poster photograph (HERO_COVER in
+// apps/desktop/scripts/gen-screenshot-library.mjs), so the two stores' first
+// images read as one product.
+const HERO_NOW_PLAYING = {
+  stations: [station('Pudding FM', 'pudding', art(2)), ...STATIONS],
+  player: playing(0, 'The Deep Sweetness', 'Fictional People'),
+  screen: 'nowPlaying',
+};
+
+// The four appearances of the themes poster: desktop's THEME_FACES
+// (apps/desktop/e2e/screenshots/scenes.mjs), so the two stores make the same
+// claim with the same colours. One mode per column, dark on the left, as there.
+// Each face sets only its own mode's accent, because that is how the app keeps
+// one (darkAccent / lightAccent in Theme.swift).
+const THEME_FACES = [
+  { id: 'dark-pistachio', mode: 'dark', theme: 'pistachio' },
+  { id: 'dark-blackberry', mode: 'dark', theme: 'blackberry' },
+  { id: 'light-fruitpunch', mode: 'light', theme: 'fruitpunch' },
+  { id: 'light-raspberry', mode: 'light', theme: 'raspberry' },
+];
+
 // App Store posters, in store order: the number in the file name is the
-// position. Each is one capture of the full screen with a headline above it.
+// position. Most are one capture of the full screen with a headline above it;
+// one with `faces` is several captures, one per face, tiled two by two.
 export const posters = [
   {
     id: '01-now-playing',
     headline: 'Internet radio, beautifully simple.',
-    // The cover is desktop's lead-poster photograph (HERO_COVER in
-    // apps/desktop/scripts/gen-screenshot-library.mjs), so the two stores'
-    // first images read as one product.
+    fixture: HERO_NOW_PLAYING,
+  },
+  {
+    id: '02-stations',
+    headline: 'Your station list. Nothing else.',
     fixture: {
       stations: [station('Pudding FM', 'pudding', art(2)), ...STATIONS],
       player: playing(0, 'The Deep Sweetness', 'Fictional People'),
-      screen: 'nowPlaying',
     },
+  },
+  {
+    // Desktop's 05-themes on a phone: the same screen four times, nothing
+    // different but the colours.
+    id: '03-themes',
+    headline: 'Light or dark mode.',
+    faces: THEME_FACES.map((face) => ({
+      id: face.id,
+      args: ['-themeMode', face.mode, face.mode === 'dark' ? '-darkAccent' : '-lightAccent', face.theme],
+      fixture: HERO_NOW_PLAYING,
+    })),
   },
 ];
 
