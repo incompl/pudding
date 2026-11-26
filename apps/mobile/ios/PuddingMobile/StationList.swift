@@ -23,6 +23,24 @@ struct StationList: View {
     /// and then there's no reason to hide the now-playing bar.
     @State private var keyboardUp = false
 
+    init() {
+        #if DEBUG
+        // A screenshot fixture opens on its own screen (see Fixture).
+        if let fixture = Fixture.current {
+            let store = StationStore()
+            _store = State(initialValue: store)
+            _editMode = State(initialValue: fixture.editMode == true ? .active : .inactive)
+            _query = State(initialValue: fixture.query ?? "")
+            _showNowPlaying = State(initialValue: fixture.screen == .nowPlaying)
+            _showSettings = State(initialValue: fixture.screen == .settings)
+            _showAdd = State(initialValue: fixture.screen == .add)
+            if fixture.screen == .edit {
+                _editing = State(initialValue: store.rows[fixture.editStation ?? 0])
+            }
+        }
+        #endif
+    }
+
     /// Filters live as you type; there's no search button to commit.
     private var visibleRows: [StationStore.Row] {
         let q = query.trimmingCharacters(in: .whitespaces)

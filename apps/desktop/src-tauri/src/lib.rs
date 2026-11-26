@@ -6313,7 +6313,18 @@ fn audio_stop(token: u64, engine: State<audio::AudioEngine>) {
 
 #[tauri::command]
 fn audio_set_volume(volume: f32, engine: State<audio::AudioEngine>) {
-    engine.set_volume(volume);
+    engine.set_volume(if screenshot_silent() { 0.0 } else { volume });
+}
+
+// Screenshot runs show the volume control at a real level but make no sound.
+// Their settings carry the default volume, because a zero one draws the muted
+// glyph on every published image, so the engine is held at zero here instead,
+// below everything the UI can see. Debug + e2e launches only, like the profile
+// override in app_data_dir; the screenshot runner sets PUDDING_E2E_SILENT.
+fn screenshot_silent() -> bool {
+    cfg!(debug_assertions)
+        && e2e_port().is_some()
+        && std::env::var_os("PUDDING_E2E_SILENT").is_some()
 }
 
 // Push the equalizer state to the engine. `preamp` and `gains` are in dB; the

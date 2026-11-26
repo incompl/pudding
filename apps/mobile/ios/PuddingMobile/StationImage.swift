@@ -55,6 +55,18 @@ enum ImageCache {
     /// asking for the same URL at once share one fetch.
     private static var loading: [String: Task<UIImage?, Never>] = [:]
 
+    #if DEBUG
+    /// Puts a screenshot fixture's image under its URL, so it's there on the
+    /// first frame and nothing is fetched (see Fixture).
+    static func seed(_ url: String, _ image: UIImage) {
+        let pixels = max(image.size.width, image.size.height) * image.scale
+        let ratio = min(1, maxPixels / pixels)
+        let target = CGSize(width: (image.size.width * image.scale * ratio).rounded(),
+                            height: (image.size.height * image.scale * ratio).rounded())
+        images[url] = image.preparingThumbnail(of: target) ?? image
+    }
+    #endif
+
     static func cached(_ url: String) -> UIImage? {
         images[url]
     }

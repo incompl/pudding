@@ -1,4 +1,5 @@
-// PNG codec shared with caliper. Compare decoded pixels, not PNG metadata.
+// PNG codec shared by the desktop screenshot suite, caliper, and the mobile
+// screenshot runner. Compare decoded pixels, not PNG metadata.
 import zlib from "node:zlib";
 
 export function decodePNG(buf) {

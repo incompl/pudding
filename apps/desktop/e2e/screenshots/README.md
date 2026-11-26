@@ -14,7 +14,7 @@ only. Rebuild after any frontend or Rust change. `--help` lists the options.
 ## Requirements
 
 - macOS, the normal Pudding build toolchain, a logged-in graphical desktop, and an
-  audio output device (the real audio engine runs, with volume set to zero).
+  audio output device (the real audio engine runs, but silently: see below).
 - A Retina display at 2x scale, with room for a 960 × 640 logical-pixel window.
   The runner checks the actual viewport scale and native capture dimensions.
 - Screen & System Audio Recording permission for the terminal or host running
@@ -34,6 +34,13 @@ remain open. Each recipe launches its own instance on an ephemeral bridge port
 with a fresh profile under `.screenshots/`. Settings, metadata DB, and the default
 stream list all use that directory. The profile override is honored only in a
 debug build launched with `PUDDING_E2E_PORT`.
+
+Scenes run at the app's default volume, so the speaker button reads the way it
+does for anyone. A volume of zero would draw the muted glyph (a slash through
+the speaker) on every published image. The runner also sets
+`PUDDING_E2E_SILENT`, which holds the engine's gain at zero under any volume the
+UI sets (`screenshot_silent` in lib.rs), with the same debug and e2e gating as
+the profile override.
 
 The artists, albums and tracks in that library are invented; the cover art is
 not. Every album carries one of the photographs tracked in `apps/desktop/images`,
@@ -230,7 +237,7 @@ replaced the two sizes have to stay different.
 
 The audio is the app's own bundled `pudding sample.mp3`, tags stripped off both
 ends so its frame region loops end to end. None of it reaches a pixel — every
-scene runs at volume 0 — and the one skipped packet per lap (the bit reservoir
+scene runs silent — and the one skipped packet per lap (the bit reservoir
 does not survive the seam) is what `decode_and_push` already treats as
 recoverable. The loopback URL and its ephemeral port never reach a pixel either:
 the list shows station names, and Now Playing shows the fetched image.

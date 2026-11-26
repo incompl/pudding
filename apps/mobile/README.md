@@ -25,6 +25,10 @@ pnpm sim          # build and run in the iOS Simulator
 Needs Xcode with an iOS simulator runtime (`xcodebuild -downloadPlatform iOS`).
 `PUDDING_SIM=<name or UDID>` picks a specific simulator.
 
+Screenshots of the app in staged states (long names, errors, large text, …) and
+the App Store posters come from `pnpm mobile:screenshots` and
+`pnpm mobile:posters`; see [scripts/screenshots](scripts/screenshots/README.md).
+
 ## How the pieces connect
 
 - `ios/PuddingMobile/` is an Xcode folder-synced group: Swift files dropped in

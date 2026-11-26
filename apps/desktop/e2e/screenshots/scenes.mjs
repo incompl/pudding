@@ -12,7 +12,9 @@ import { STORE_WINDOW } from './poster.mjs';
 export function initialSettings(library, manifest) {
   return {
     libraryRoots: [library],
-    themeMode: 'dark', darkAccent: 'pistachio', volume: 0,
+    // The default volume, so the speaker reads as it does for anyone: a zero
+    // one draws the muted glyph. The runner keeps the engine silent instead.
+    themeMode: 'dark', darkAccent: 'pistachio', volume: 1,
     followSampleRate: false, autoadvance: false,
     shuffleMode: false, repeatMode: 'off', replayGainMode: 'off',
     nowPlayingView: 'art',

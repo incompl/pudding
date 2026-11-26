@@ -15,6 +15,10 @@ struct NowPlaying: View {
     @ScaledMetric(relativeTo: .title2) private var nameSize: CGFloat = 24
     /// Room for the hanging song and artist, which scale with the text.
     @ScaledMetric(relativeTo: .body) private var metaRoom: CGFloat = 72
+    /// Landscape's play/pause, measured: the text beside the art keeps clear
+    /// of it. `buttonDrop` is how far it hangs below the art's bottom edge.
+    @State private var buttonHeight: CGFloat = 0
+    private let buttonDrop: CGFloat = 5
 
     var body: some View {
         GeometryReader { geo in
@@ -37,12 +41,15 @@ struct NowPlaying: View {
                         // player, the song takes part in the layout here: with
                         // none the name centers alone, and the first title
                         // moves it up once. Song and artist are a line each,
-                        // so later titles swap in without moving it.
+                        // so later titles swap in without moving it. The
+                        // bottom spacer keeps the button's room: centered
+                        // text stays clear of it, and only text tall enough
+                        // to reach it (large Dynamic Type) is pushed up.
                         VStack(alignment: .leading, spacing: 0) {
                             Spacer(minLength: 0)
                             nameText(leading: true)
                             StreamMeta(meta: meta, leading: true, inline: true)
-                            Spacer(minLength: 0)
+                            Spacer(minLength: max(0, buttonHeight - buttonDrop + 12))
                         }
                         .frame(height: wideSide)
                         // Play/pause sits on the art's bottom edge. The
@@ -51,7 +58,9 @@ struct NowPlaying: View {
                         // edge and the art's bottom edge (measured on a 3x
                         // screen: 16px in from the left, 15px up).
                         .overlay(alignment: .bottomLeading) {
-                            playPause.offset(x: -16.0 / 3, y: 5)
+                            playPause
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonHeight = $0 }
+                                .offset(x: -16.0 / 3, y: buttonDrop)
                         }
                     }
                     .padding(.horizontal, 32)
@@ -334,7 +343,11 @@ private struct StreamMeta: View {
                     Text(shown.song)
                         .font(.body)
                         .foregroundStyle(shown.isError ? Palette.accent : Palette.fg)
-                        .frame(maxWidth: shown.isError ? errorWidth : nil)
+                        // Aligned within the column too, or a sentence
+                        // shorter than it sits centered, indented from the
+                        // name beside the art.
+                        .frame(maxWidth: shown.isError ? errorWidth : nil,
+                               alignment: leading ? .leading : .center)
                 }
                 if let artist = shown.artist {
                     if inline {
@@ -416,7 +429,14 @@ private struct Marquee<Content: View>: View {
     @State private var start = Date.now
 
     private var overflow: CGFloat { textWidth - boxWidth }
-    private var scrolls: Bool { overflow > 1 && !reduceMotion }
+    private var scrolls: Bool {
+        #if DEBUG
+        // Held at its start for screenshots, where a line that never stops
+        // moving would never settle into a capture.
+        if Fixture.current != nil { return false }
+        #endif
+        return overflow > 1 && !reduceMotion
+    }
 
     var body: some View {
         if reduceMotion {

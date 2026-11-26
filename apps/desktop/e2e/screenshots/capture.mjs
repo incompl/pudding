@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { decodePNG, encodePNG } from './png.mjs';
+import { decodePNG, encodePNG } from '../../../../packages/lib/png.mjs';
 
 // Reaches ordinary properties only. An animation whose keyframes target a
 // registered custom property (@property) runs on through this in WKWebView, and

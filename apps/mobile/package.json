@@ -4,6 +4,11 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "scripts": {
-    "sim": "scripts/sim.sh"
+    "sim": "scripts/sim.sh",
+    "screenshots": "node scripts/screenshots/run.mjs screens",
+    "posters": "node scripts/screenshots/run.mjs posters"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0"
   }
 }

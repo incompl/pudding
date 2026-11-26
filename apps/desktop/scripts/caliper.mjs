@@ -46,7 +46,7 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { decodePNG, encodePNG } from "../e2e/screenshots/png.mjs";
+import { decodePNG, encodePNG } from "../../../packages/lib/png.mjs";
 import { captureWindowPng } from "../e2e/screenshots/capture.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

@@ -10,3 +10,6 @@ Things the Pudding apps share.
 - `logo.svg`: the source of every app icon and the website favicon. After
   editing it, run `pnpm gen:icons` (`icons.sh`, with `icon.json` for the
   `tauri icon` settings) and commit the generated files.
+- `png.mjs`: a dependency-free PNG decoder and encoder, for comparing decoded
+  pixels and writing App Store images with no alpha channel. Used by desktop's
+  screenshot suite and `pnpm caliper`, and by mobile's screenshot runner.

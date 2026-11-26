@@ -1,0 +1,108 @@
+// Screenshots of Pudding Mobile in staged states, and the App Store posters
+// made from them. See README.md beside this file.
+//
+//   pnpm screenshots                  every UI-testing screen, portrait and
+//                                     landscape, into a new folder
+//   pnpm screenshots -- --only list   one screen (repeatable, or comma-separated)
+//   pnpm posters                      rewrite app-store/posters
+//   --skip-build                      reuse the last Debug build
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { decodePNG } from '../../../../packages/lib/png.mjs';
+import { renderPosters } from './poster.mjs';
+import { fixtureImages, posters, screens } from './scenes.mjs';
+import { build, capture, MOBILE, prepare, reset } from './simulator.mjs';
+
+const { values: opts, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    only: { type: 'string', multiple: true },
+    'skip-build': { type: 'boolean' },
+    out: { type: 'string' },
+  },
+});
+const mode = positionals[0] ?? 'screens';
+if (!['screens', 'posters'].includes(mode)) throw new Error(`Unknown mode "${mode}": screens or posters`);
+
+const all = mode === 'posters' ? posters : screens;
+const only = opts.only?.flatMap((s) => s.split(','));
+const scenes = only ? all.filter((s) => only.includes(s.id)) : all;
+const unknown = only?.filter((id) => !all.some((s) => s.id === id)) ?? [];
+if (unknown.length) throw new Error(`No ${mode} scene named ${unknown.join(', ')}`);
+
+const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const runDir = path.resolve(opts.out ?? path.join(MOBILE, '.screenshots', `${mode}-${stamp}`));
+await mkdir(path.join(runDir, 'fixtures'), { recursive: true });
+
+if (!opts['skip-build']) {
+  console.log('Building…');
+  await build();
+}
+const device = await prepare();
+
+// The testing set captures every scene both ways up; a poster is portrait.
+const orientations = mode === 'posters' ? ['portrait'] : ['portrait', 'landscape'];
+const jobs = scenes.flatMap((scene) => orientations.map((orientation) => ({ scene, orientation })));
+
+const captures = [];
+for (const [i, { scene, orientation }] of jobs.entries()) {
+  const landscape = orientation === 'landscape';
+  const id = `${scene.id}${landscape ? '-landscape' : ''}`;
+  const name = mode === 'posters' ? `${id}-capture` : `${String(all.indexOf(scene) + 1).padStart(2, '0')}-${id}`;
+  const fixtureFile = path.join(runDir, 'fixtures', `${id}.json`);
+  await writeFile(fixtureFile, JSON.stringify(
+    { images: fixtureImages, ...scene.fixture, ...(landscape && { orientation }) }, null, 2));
+  const out = path.join(runDir, `${name}.png`);
+  process.stdout.write(`[${i + 1}/${jobs.length}] ${id}… `);
+  await capture(device, {
+    fixtureFile, out, landscape,
+    args: scene.args, contentSize: scene.contentSize,
+    // Posters want the screen's own rounded corners to cast a shadow from.
+    mask: mode === 'posters' ? 'alpha' : 'ignored',
+  });
+  console.log('ok');
+  captures.push({ scene, orientation, file: out, name });
+}
+await reset(device);
+
+if (mode === 'screens') {
+  await writeFile(path.join(runDir, 'index.html'), contactSheet(captures));
+  console.log(`\n${captures.length} screenshots in ${runDir}\nContact sheet: ${path.join(runDir, 'index.html')}`);
+} else {
+  const rendered = await renderPosters(captures.map(({ scene, file }) => ({ poster: scene, capture: file })));
+  const dir = path.join(MOBILE, 'app-store/posters');
+  await mkdir(dir, { recursive: true });
+  for (const [i, { scene }] of captures.entries()) {
+    const target = path.join(dir, `${scene.id}.png`);
+    const before = await readFile(target).catch(() => null);
+    // Only a change in pixels rewrites the file, so git diff after a run is
+    // the list of posters that actually moved.
+    if (before && decodePNG(before).data.equals(decodePNG(rendered[i]).data)) {
+      console.log(`unchanged  ${path.relative(MOBILE, target)}`);
+      continue;
+    }
+    await writeFile(target, rendered[i]);
+    await writeFile(path.join(runDir, `${scene.id}.png`), rendered[i]);
+    console.log(`${before ? 'updated' : 'created'}    ${path.relative(MOBILE, target)}`);
+  }
+  console.log(`\nCaptures and fixtures in ${runDir}`);
+}
+
+// One row per scene, its portrait and landscape captures side by side.
+function contactSheet(items) {
+  const rows = Map.groupBy(items, (item) => item.scene);
+  const cells = [...rows].map(([scene, shots]) => `<section><h2>${shots[0].name.replace(/-landscape$/, '')}${scene.contentSize ? ` · ${scene.contentSize}` : ''}${scene.args ? ` · ${scene.args.join(' ')}` : ''}</h2>
+  <div>${shots.map(({ name, orientation }) => `<a class="${orientation}" href="${name}.png"><img src="${name}.png" loading="lazy"></a>`).join('')}</div></section>`);
+  return `<!doctype html><meta charset="utf-8"><title>Pudding Mobile screenshots</title><style>
+  body { margin: 24px; font: 13px -apple-system, sans-serif; background: #222; color: #ddd; }
+  main { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 32px; }
+  h2 { font-size: 13px; font-weight: 500; margin: 0 0 8px; word-break: break-all; }
+  section > div { display: flex; gap: 12px; align-items: flex-start; }
+  /* Same height for both: a phone on its side is as tall as one upright is wide. */
+  a.portrait { flex: 0 0 160px; } a.landscape { flex: 0 0 348px; }
+  img { width: 100%; border-radius: 12px; display: block; }
+</style><main>
+${cells.join('\n')}
+</main>`;
+}

@@ -39,6 +39,8 @@
     "check": "pnpm --filter @pudding/desktop typecheck && pnpm website:check",
     "screenshots:update": "pnpm --filter @pudding/desktop screenshots:update",
     "mobile:sim": "pnpm --filter @pudding/mobile sim",
-    "gen:icons": "packages/lib/icons.sh"
+    "gen:icons": "packages/lib/icons.sh",
+    "mobile:screenshots": "pnpm --filter @pudding/mobile screenshots",
+    "mobile:posters": "pnpm --filter @pudding/mobile posters"
   }
 }

@@ -15,7 +15,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { webkit } from '@playwright/test';
-import { decodePNG, encodePNG } from './png.mjs';
+import { decodePNG, encodePNG } from '../../../../packages/lib/png.mjs';
 
 // 1280 × 800 CSS px at the 2x the suite already requires is 2560 × 1600: an
 // accepted App Store size, reached without a single resampled pixel.

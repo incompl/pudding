@@ -46,4 +46,6 @@ dist-ssr
 
 # Pudding Mobile: xcodebuild output from scripts/sim.sh, and per-user Xcode state
 /apps/mobile/ios/build/
+# Pudding Mobile: screenshot and poster runs (scripts/screenshots)
+/apps/mobile/.screenshots/
 xcuserdata/

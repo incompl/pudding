@@ -23,6 +23,9 @@ enum Stations {
     private static let unreadableKey = "stations.unreadable"
 
     static func load() -> [Station] {
+        #if DEBUG
+        if let fixture = Fixture.current { return fixture.stations }
+        #endif
         if let data = UserDefaults.standard.data(forKey: key) {
             if let stations = try? JSONDecoder().decode([Station].self, from: data) {
                 return stations
@@ -38,6 +41,9 @@ enum Stations {
     }
 
     static func save(_ stations: [Station]) {
+        #if DEBUG
+        if Fixture.current != nil { return }
+        #endif
         if let data = try? JSONEncoder().encode(stations) {
             UserDefaults.standard.set(data, forKey: key)
         }

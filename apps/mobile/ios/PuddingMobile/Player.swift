@@ -168,6 +168,13 @@ final class Player: NSObject {
         state.station = station
     }
 
+    #if DEBUG
+    /// Shows `state` without playing anything, for screenshot fixtures.
+    func stage(_ state: State) {
+        self.state = state
+    }
+    #endif
+
     /// Play the last station again (lock screen play, end of an interruption).
     private func resume() {
         if let station = state.station { play(station) }

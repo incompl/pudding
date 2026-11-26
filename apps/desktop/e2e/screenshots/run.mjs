@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startHarness } from '../harness.ts';
 import { captureStable, samePixels, differencePNG, FREEZE_CSS } from './capture.mjs';
-import { decodePNG } from './png.mjs';
+import { decodePNG } from '../../../../packages/lib/png.mjs';
 import { scenes, initialSettings, restoredSession, LIVE_STATION } from './scenes.mjs';
 import { renderPosters } from './poster.mjs';
 import { startStation } from './station.mjs';
@@ -145,7 +145,7 @@ async function main() {
       const log = await open(path.join(runDir, `${unit.id}.log`), 'w');
       try {
         harness = await startHarness({ appBin: path.join(bundle, 'Contents/MacOS/pudding'),
-          port: 0, noSpawn: false, env: { PUDDING_E2E_DATA_DIR: profile }, log: log.fd });
+          port: 0, noSpawn: false, env: { PUDDING_E2E_DATA_DIR: profile, PUDDING_E2E_SILENT: '1' }, log: log.fd });
         const d = harness.driver;
         // Fail before any fixture actions if the binary doesn't honor profile isolation.
         if (await d.invoke('settings_path') !== path.join(profile, 'settings.json')) {
