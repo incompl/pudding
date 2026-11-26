@@ -391,7 +391,10 @@ private struct Artwork: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .opacity(editing ? 1 : 0)
-                .animation(.easeInOut(duration: 0.25), value: editing)
+                // Ease-out to keep pace with UIKit's own Edit animation of
+                // the red minus buttons, which gets most of the way at once;
+                // ease-in-out lagged visibly behind it.
+                .animation(.easeOut(duration: 0.1), value: editing)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
