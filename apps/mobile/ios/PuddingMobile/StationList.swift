@@ -99,6 +99,10 @@ struct StationList: View {
                                 try? await Task.sleep(for: .seconds(slideDuration))
                                 query = ""
                                 heldPlayer = nil
+                                // The bar comes back here, unanimated, behind
+                                // Now Playing, not by fading in as the
+                                // keyboard finishes going down mid-slide.
+                                keyboardUp = false
                             }
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
@@ -163,6 +167,10 @@ struct StationList: View {
                 keyboardUp = true
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                // A station pick sends the keyboard down while Now Playing
+                // slides in; the tap handler brings the bar back once it's
+                // covered.
+                guard !showNowPlaying else { return }
                 withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
             }
             .tint(Palette.accent)
@@ -269,15 +277,17 @@ struct StationList: View {
     }
 
     /// Same frame as the search bar it replaces, filled with the accent so
-    /// it reads as the thing to tap.
+    /// it reads as the thing to tap. Colored like the play button: a solid
+    /// accent with the label in the ground color, as the play glyph is a
+    /// cutout showing the bg behind it.
     private var addBar: some View {
         Button { showAdd = true } label: {
             Label("Add Station", systemImage: "plus")
                 .font(.headline)
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.bg)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 36)
-                .background(Palette.accent.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                .background(Palette.accent, in: RoundedRectangle(cornerRadius: 10))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
