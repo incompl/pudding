@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The station list: tap to play and open Now Playing, swipe to delete, Edit
-/// to delete, reorder, add, and tap a row to change it (the Alarms pattern).
+/// The station list: tap to play and open Now Playing, swipe left to bring
+/// back Now Playing (as Discord does), Edit to delete, reorder, add, and tap a
+/// row to change it (the Alarms pattern).
 /// Deliberately no NavigationStack, toolbar or .searchable, which are where
 /// iOS 26 puts Liquid Glass; the header and search bar are drawn here instead.
 struct StationList: View {
@@ -14,8 +15,8 @@ struct StationList: View {
     @State private var showNowPlaying = false
     @State private var query = ""
     /// The player state the list keeps showing while Now Playing slides in,
-    /// so the tapped row's accent, the bar and the cleared search land behind
-    /// it rather than during the slide.
+    /// so the tapped row's accent and the bar land behind it rather than
+    /// during the slide.
     @State private var heldPlayer: Player.State?
     @FocusState private var searching: Bool
     /// Follows the on-screen keyboard rather than the search field's focus:
@@ -57,16 +58,81 @@ struct StationList: View {
     var body: some View {
         ZStack {
             list
-            if showNowPlaying {
+            if showNowPlaying || revealX != nil {
                 NowPlaying(
                     player: store.player,
                     onPlayPause: { store.playPause() },
                     onBack: { withAnimation(slide) { showNowPlaying = false } }
                 )
+                .offset(x: revealX ?? 0)
                 .transition(.move(edge: .trailing))
                 .zIndex(1)
             }
         }
+    }
+
+    /// While a left swipe on the list is pulling Now Playing in, how far it
+    /// still is from the left edge; nil otherwise.
+    @State private var revealX: CGFloat?
+    /// Set once per drag from its first movement, as in Now Playing's swipe
+    /// back: only a mostly-horizontal, leftward drag pulls it in.
+    @State private var dragIsReveal: Bool?
+
+    /// Only with a station to open, and not in Edit mode (no bar there to
+    /// stand for). Works with the keyboard up, which goes as the swipe starts.
+    private var canReveal: Bool {
+        store.player.station != nil && !editMode.isEditing && !showNowPlaying
+    }
+
+    /// Called once Now Playing covers the list: the bar comes back here,
+    /// unanimated, behind it, not by fading in as the keyboard finishes going
+    /// down mid-slide (keyboardDidHide skips it while Now Playing is up).
+    private func showBarBehindNowPlaying() {
+        keyboardUp = false
+    }
+
+    /// The mirror of Now Playing's swipe back: Now Playing follows the finger
+    /// in from the right, then either finishes arriving or springs back out.
+    /// Simultaneous with the list's scrolling, which a horizontal drag leaves
+    /// alone.
+    private var swipeToNowPlaying: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { drag in
+                let t = drag.translation
+                if dragIsReveal == nil {
+                    dragIsReveal = -t.width > abs(t.height)
+                    if dragIsReveal == true { searching = false }
+                }
+                guard dragIsReveal == true else { return }
+                let width = UIScreen.main.bounds.width
+                revealX = max(0, width + min(0, t.width))
+            }
+            .onEnded { drag in
+                defer { dragIsReveal = nil }
+                guard dragIsReveal == true, let x = revealX else { return }
+                let width = UIScreen.main.bounds.width
+                // Past a third of the way, or flicked hard enough to get past
+                // halfway on momentum.
+                if width - x > width / 3 || -drag.predictedEndTranslation.width > width / 2 {
+                    withAnimation(slide) {
+                        showNowPlaying = true
+                        revealX = nil
+                    }
+                    Task {
+                        try? await Task.sleep(for: .seconds(slideDuration))
+                        showBarBehindNowPlaying()
+                    }
+                } else {
+                    // Springing back, the keyboard (if it was up) is already
+                    // down or going, and keyboardDidHide fades the bar in.
+                    withAnimation(.spring(duration: 0.3)) {
+                        revealX = width
+                    } completion: {
+                        // Unless a new drag has started meanwhile.
+                        if dragIsReveal == nil { revealX = nil }
+                    }
+                }
+            }
     }
 
     private var list: some View {
@@ -85,10 +151,11 @@ struct StationList: View {
                                 editing = row
                                 return
                             }
-                            // A pick ends the search: back on the full list
-                            // when Now Playing closes. The keyboard goes now so
-                            // it isn't left over Now Playing; the list itself
-                            // changes once it's covered.
+                            // The search stays, so back from Now Playing is
+                            // the same results to pick another from. The
+                            // keyboard goes now so it isn't left over Now
+                            // Playing; the list itself changes once it's
+                            // covered.
                             searching = false
                             heldPlayer = store.player
                             store.open(row.station)
@@ -97,26 +164,22 @@ struct StationList: View {
                             // these show during the slide.
                             Task {
                                 try? await Task.sleep(for: .seconds(slideDuration))
-                                query = ""
                                 heldPlayer = nil
-                                // The bar comes back here, unanimated, behind
-                                // Now Playing, not by fading in as the
-                                // keyboard finishes going down mid-slide.
-                                keyboardUp = false
+                                showBarBehindNowPlaying()
                             }
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .listRowBackground(Palette.bg)
                         .listRowSeparator(.hidden)
                 }
-                // onDelete rather than swipeActions: one handler gives swipe to
-                // delete outside Edit and the red minus buttons inside it
-                // (swipeActions are off in Edit mode). Offsets are into the
-                // visible, possibly filtered, rows, so they go by id.
-                .onDelete { offsets in
+                // Deleting is Edit mode only (the red minus buttons): a handler
+                // here outside Edit would also turn on swipe to delete, and a
+                // left swipe on the list belongs to Now Playing. Offsets are
+                // into the visible, possibly filtered, rows, so they go by id.
+                .onDelete(perform: editMode.isEditing ? { offsets in
                     let rows = visibleRows
                     for i in offsets { store.delete(rows[i].id) }
-                }
+                } : nil)
                 // Reordering is Edit mode only: a handler here would also turn
                 // on long-press drag outside Edit, which SwiftUI does by
                 // default. Offsets in a filtered list aren't offsets in the
@@ -135,6 +198,7 @@ struct StationList: View {
             .simultaneousGesture(
                 TapGesture().onEnded { searching = false },
                 including: editMode.isEditing ? .subviews : .all)
+            .simultaneousGesture(swipeToNowPlaying, including: canReveal ? .all : .subviews)
             .overlay {
                 if isFiltering && visibleRows.isEmpty {
                     Text("No stations match")
