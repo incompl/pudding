@@ -145,24 +145,25 @@ struct StationList: View {
             // Edit swaps search for Add: reordering doesn't work while
             // filtered anyway, and Add is the louder of the two.
             // The now-playing bar sits above it, so pausing never means
-            // scrolling to the station. It fades out while the keyboard is up,
-            // which has already taken most of the screen, and back once it's
-            // down.
+            // scrolling to the station. It's hidden while the keyboard is up,
+            // which has already taken most of the screen. It's only ever seen
+            // where it lives: gone at once as the keyboard starts up, so it
+            // never rides up with it, and faded back in only once the
+            // keyboard is all the way down.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     if !keyboardUp, let station = (heldPlayer ?? store.player).station {
                         nowPlayingBar(station, player: heldPlayer ?? store.player)
-                            .transition(.opacity)
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                     if editMode.isEditing { addBar } else { searchBar }
                 }
-                .animation(.easeInOut(duration: 0.25), value: keyboardUp)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 keyboardUp = true
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                keyboardUp = false
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+                withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
             }
             .tint(Palette.accent)
             .sheet(isPresented: $showSettings) { SettingsView() }
