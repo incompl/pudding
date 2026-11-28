@@ -136,8 +136,8 @@ struct StationList: View {
 
     /// The mirror of Now Playing's swipe back: Now Playing follows the finger
     /// in from the right, then either finishes arriving or springs back out.
-    /// Simultaneous with the list's scrolling, which a horizontal drag leaves
-    /// alone.
+    /// Simultaneous with the list's scrolling until the first change decides
+    /// the direction; a reveal then turns scrolling off (see `list`).
     private var swipeToNowPlaying: some Gesture {
         DragGesture(minimumDistance: 10)
             .updating($revealTracking) { _, tracking, _ in tracking = true }
@@ -247,6 +247,10 @@ struct StationList: View {
                 TapGesture().onEnded { searching = false },
                 including: editMode.isEditing ? .subviews : .all)
             .simultaneousGesture(swipeToNowPlaying, including: canReveal ? .all : .subviews)
+            // Once a drag turns out to be a reveal, the list stops scrolling,
+            // so vertical drift in a sideways swipe doesn't move it.
+            // Disabling mid-drag cancels the scroll view's pan, not ours.
+            .scrollDisabled(dragIsReveal == true)
             .overlay {
                 if isFiltering && visibleRows.isEmpty {
                     Text("No stations match")
