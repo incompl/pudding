@@ -11,10 +11,8 @@ struct NowPlaying: View {
     let onPlayPause: () -> Void
     let onBack: () -> Void
 
-    /// Scaled with Dynamic Type from their sizes at the default setting.
-    @ScaledMetric(relativeTo: .title2) private var nameSize: CGFloat = 24
     /// Room for the hanging song and artist, which scale with the text.
-    @ScaledMetric(relativeTo: .body) private var metaRoom: CGFloat = 72
+    @ScaledMetric(relativeTo: .title2) private var metaRoom: CGFloat = 96
     /// Landscape's play/pause, measured: the text beside the art keeps clear
     /// of it. `buttonDrop` is how far it hangs below the art's bottom edge.
     @State private var buttonHeight: CGFloat = 0
@@ -98,7 +96,7 @@ struct NowPlaying: View {
             .overlayPreferenceValue(MetaBounds.self) { bounds in
                 GeometryReader { proxy in
                     if let name = bounds.name, let button = bounds.button {
-                        let top = proxy[name].maxY + 8
+                        let top = proxy[name].maxY + 6
                         let height = max(0, proxy[button].minY - 12 - top)
                         StreamMeta(meta: meta)
                             .frame(width: max(0, proxy.size.width - 64), height: height, alignment: .top)
@@ -181,10 +179,15 @@ struct NowPlaying: View {
     }
 
     /// Centered under the art in portrait; `leading` beside it in landscape.
+    /// The least of the three lines: a label over the song, which is what
+    /// changes and what the screen is for. The art already says which
+    /// station it is. Full strength while it's alone, fading to muted as
+    /// the song fades in below it (StreamMeta's 0.6s) and back when it goes.
     private func nameText(leading: Bool = false) -> some View {
         Text(player.station?.name ?? "")
-            .font(.system(size: nameSize, weight: .semibold))
-            .foregroundStyle(Palette.fg)
+            .font(.body.weight(.medium))
+            .foregroundStyle(meta == nil ? Palette.fg : Palette.muted)
+            .animation(.easeInOut(duration: 0.6), value: meta == nil)
             .multilineTextAlignment(leading ? .leading : .center)
             .lineLimit(2)
             .frame(maxWidth: .infinity, alignment: leading ? .leading : .center)
@@ -322,7 +325,7 @@ private struct StreamMeta: View {
     /// Left aligned beside the art in landscape; centered otherwise.
     let leading: Bool
     /// Set when the block takes part in the layout (landscape) instead of
-    /// hanging: 8pt below the name while it has text, no room at all when it
+    /// hanging: 6pt below the name while it has text, no room at all when it
     /// has none. Song and artist get one line each, the artist's kept even
     /// when there's none, so the block is the same height for every title and
     /// the name never moves on a song change. Errors still wrap.
@@ -348,13 +351,14 @@ private struct StreamMeta: View {
                     // mini player.
                     Marquee(key: shown.song) {
                         Text(shown.song)
-                            .font(.body)
+                            .font(.title2.weight(.semibold))
                             .foregroundStyle(Palette.fg)
                     }
                 } else {
                     // As many lines as the room below the name allows.
+                    // Errors are sentences, not titles: body size.
                     Text(shown.song)
-                        .font(.body)
+                        .font(shown.isError ? .body : .title2.weight(.semibold))
                         .foregroundStyle(shown.isError ? Palette.accent : Palette.fg)
                         // Aligned within the column too, or a sentence
                         // shorter than it sits centered, indented from the
@@ -366,19 +370,19 @@ private struct StreamMeta: View {
                     if inline {
                         Marquee(key: artist) {
                             Text(artist)
-                                .font(.subheadline.italic())
-                                .foregroundStyle(Palette.muted)
+                                .font(.body.italic())
+                                .foregroundStyle(Palette.fg)
                         }
                     } else {
                         // Served first, so a long song can't squeeze out
                         // who it's by.
                         Text(artist)
-                            .font(.subheadline.italic())
-                            .foregroundStyle(Palette.muted)
+                            .font(.body.italic())
+                            .foregroundStyle(Palette.fg)
                             .layoutPriority(1)
                     }
                 } else if inline && !shown.isError {
-                    Text(" ").font(.subheadline.italic()).hidden()
+                    Text(" ").font(.body.italic()).hidden()
                 }
             }
         }
@@ -386,7 +390,7 @@ private struct StreamMeta: View {
         // Inline it's always its full height; hanging, it fits the room given.
         .fixedSize(horizontal: false, vertical: inline)
         .frame(height: inline && shown == nil ? 0 : nil, alignment: .top)
-        .padding(.top, inline && shown != nil ? 8 : 0)
+        .padding(.top, inline && shown != nil ? 6 : 0)
         // Copyable, as on desktop: long-press the song or artist for Copy.
         .textSelection(.enabled)
         .opacity(visible ? 1 : 0)
