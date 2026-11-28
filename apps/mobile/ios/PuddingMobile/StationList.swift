@@ -471,23 +471,10 @@ private struct Artwork: View {
                 // Says what a tap does in Edit mode. The whole row is the
                 // target; the art (or monogram) darkens so the white pencil
                 // reads on anything.
-                // Always present and faded by opacity with its own animation:
-                // List rows don't reliably pick up the Edit toggle's
-                // withAnimation.
-                ZStack {
-                    Color.black.opacity(0.6)
-                    Image(systemName: "pencil")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                // Same curve as the Edit toggle, so it fades as the row slides.
-                // Scoped to the fade only: an .animation(value:) here would
-                // also put the row's slide right on this curve, so the pencil
-                // would move apart from the art under it.
-                .animation(.default) { $0.opacity(editing ? 1 : 0) }
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+                EditPencil(shown: editing)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .frame(width: size, height: size)
@@ -499,6 +486,43 @@ private struct Artwork: View {
     /// The name's first letter or digit, so "(BBC) Radio 6" isn't "(".
     private var initial: String {
         name.first { $0.isLetter || $0.isNumber }.map { String($0).uppercased() } ?? ""
+    }
+}
+
+/// Artwork's Edit mode pencil, faded by Core Animation rather than SwiftUI.
+/// The rows' Edit slide is UIKit's, and a SwiftUI animation inside a List row
+/// doesn't keep pace with it: toggling Edit quickly left the pencil stalled
+/// part-way, then snapping off well after the rows had settled. A UIKit fade
+/// runs like the red minus buttons' own, picking up from wherever the last
+/// one got to.
+private struct EditPencil: UIViewRepresentable {
+    let shown: Bool
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.6)
+        let pencil = UIImageView(image: UIImage(
+            systemName: "pencil",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 26, weight: .semibold)))
+        pencil.tintColor = .white
+        pencil.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(pencil)
+        NSLayoutConstraint.activate([
+            pencil.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            pencil.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+        ])
+        // The first state is just there, as a fixture's Edit mode is.
+        view.alpha = shown ? 1 : 0
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        let alpha: CGFloat = shown ? 1 : 0
+        guard view.alpha != alpha else { return }
+        // The length of the rows' Edit slide.
+        UIView.animate(withDuration: 0.3, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            view.alpha = alpha
+        }
     }
 }
 
