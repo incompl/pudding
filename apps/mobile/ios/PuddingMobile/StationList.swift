@@ -86,7 +86,7 @@ struct StationList: View {
 
     /// Called once Now Playing covers the list: the bar comes back here,
     /// unanimated, behind it, not by fading in as the keyboard finishes going
-    /// down mid-slide (keyboardDidHide skips it while Now Playing is up).
+    /// down mid-slide (keyboardWillHide skips it while Now Playing is up).
     private func showBarBehindNowPlaying() {
         keyboardUp = false
     }
@@ -124,7 +124,7 @@ struct StationList: View {
                     }
                 } else {
                     // Springing back, the keyboard (if it was up) is already
-                    // down or going, and keyboardDidHide fades the bar in.
+                    // down or going, and keyboardWillHide has brought the bar back.
                     withAnimation(.spring(duration: 0.3)) {
                         revealX = width
                     } completion: {
@@ -171,21 +171,32 @@ struct StationList: View {
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .listRowBackground(Palette.bg)
                         .listRowSeparator(.hidden)
+                        // Reordering is Edit mode only: outside it, onMove
+                        // would also turn on long-press drag. Offsets in a
+                        // filtered list aren't offsets in the full one, so it
+                        // also waits until the search is cleared.
+                        .moveDisabled(!editMode.isEditing || isFiltering)
+                        // Deleting is Edit mode only (the red minus buttons):
+                        // outside it, onDelete would also turn on swipe to
+                        // delete, and a left swipe on the list belongs to Now
+                        // Playing. Custom swipe actions replace onDelete's,
+                        // and these are empty outside Edit.
+                        .swipeActions(edge: .trailing) {
+                            if editMode.isEditing {
+                                Button("Delete", role: .destructive) { store.delete(row.id) }
+                            }
+                        }
                 }
-                // Deleting is Edit mode only (the red minus buttons): a handler
-                // here outside Edit would also turn on swipe to delete, and a
-                // left swipe on the list belongs to Now Playing. Offsets are
-                // into the visible, possibly filtered, rows, so they go by id.
-                .onDelete(perform: editMode.isEditing ? { offsets in
+                // Both handlers are always on, and the rows keep them to Edit
+                // mode (above). Switching delete on with Edit, by handler or
+                // by deleteDisabled, makes List rebuild its rows already in
+                // Edit, so they jump instead of sliding over. Offsets are into
+                // the visible rows, so they go by id.
+                .onDelete { offsets in
                     let rows = visibleRows
                     for i in offsets { store.delete(rows[i].id) }
-                } : nil)
-                // Reordering is Edit mode only: a handler here would also turn
-                // on long-press drag outside Edit, which SwiftUI does by
-                // default. Offsets in a filtered list aren't offsets in the
-                // full one, so it also waits until the search is cleared.
-                .onMove(perform: editMode.isEditing && !isFiltering
-                    ? { store.move(from: $0, to: $1) } : nil)
+                }
+                .onMove { store.move(from: $0, to: $1) }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
@@ -216,8 +227,10 @@ struct StationList: View {
             // scrolling to the station. It's hidden while the keyboard is up,
             // which has already taken most of the screen. It's only ever seen
             // where it lives: gone at once as the keyboard starts up, so it
-            // never rides up with it, and faded back in only once the
-            // keyboard is all the way down.
+            // never rides up with it, and back as the keyboard starts down,
+            // so the keyboard uncovers it. Hidden, not just left under the
+            // keyboard: the keyboard is translucent, and the bar showed
+            // through it.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     if !keyboardUp, let station = (heldPlayer ?? store.player).station {
@@ -230,12 +243,15 @@ struct StationList: View {
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 keyboardUp = true
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidHideNotification)) { _ in
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 // A station pick sends the keyboard down while Now Playing
                 // slides in; the tap handler brings the bar back once it's
                 // covered.
                 guard !showNowPlaying else { return }
-                withAnimation(.easeOut(duration: 0.2)) { keyboardUp = false }
+                // Unanimated, as the keyboard starts down: the bar takes its
+                // final place behind the keyboard, which uncovers it. An
+                // animated change here, mid-scroll, cut the scroll short.
+                keyboardUp = false
             }
             .tint(Palette.accent)
             .sheet(isPresented: $showSettings) { SettingsView() }
@@ -465,11 +481,11 @@ private struct Artwork: View {
                         .foregroundStyle(.white)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 6))
-                .opacity(editing ? 1 : 0)
-                // Ease-out to keep pace with UIKit's own Edit animation of
-                // the red minus buttons, which gets most of the way at once;
-                // ease-in-out lagged visibly behind it.
-                .animation(.easeOut(duration: 0.1), value: editing)
+                // Same curve as the Edit toggle, so it fades as the row slides.
+                // Scoped to the fade only: an .animation(value:) here would
+                // also put the row's slide right on this curve, so the pencil
+                // would move apart from the art under it.
+                .animation(.default) { $0.opacity(editing ? 1 : 0) }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
