@@ -18,6 +18,10 @@ struct NowPlaying: View {
     /// of it. `buttonDrop` is how far it hangs below the art's bottom edge.
     @State private var buttonHeight: CGFloat = 0
     private let buttonDrop: CGFloat = 5
+    /// The song open in the full-title sheet. Kept here rather than in
+    /// StreamMeta so a rotation, which swaps portrait's StreamMeta for
+    /// landscape's, doesn't close it.
+    @State private var expanded: StreamMeta.Content?
 
     var body: some View {
         GeometryReader { geo in
@@ -47,7 +51,7 @@ struct NowPlaying: View {
                         VStack(alignment: .leading, spacing: 0) {
                             Spacer(minLength: 0)
                             nameText(leading: true)
-                            StreamMeta(meta: meta, leading: true, inline: true)
+                            StreamMeta(meta: meta, leading: true, inline: true) { expanded = $0 }
                             Spacer(minLength: max(0, buttonHeight - buttonDrop + 12))
                         }
                         .frame(height: wideSide)
@@ -99,7 +103,7 @@ struct NowPlaying: View {
                     if let name = bounds.name, let button = bounds.button {
                         let top = proxy[name].maxY + nameToSong
                         let height = max(0, proxy[button].minY - 12 - top)
-                        StreamMeta(meta: meta)
+                        StreamMeta(meta: meta) { expanded = $0 }
                             .frame(width: max(0, proxy.size.width - 64), height: height, alignment: .top)
                             .position(x: proxy.size.width / 2, y: top + height / 2)
                     }
@@ -108,6 +112,13 @@ struct NowPlaying: View {
         }
         .background(Palette.bg)
         .tint(Palette.accent)
+        .sheet(isPresented: Binding(get: { expanded != nil }, set: { if !$0 { expanded = nil } })) {
+            if let expanded {
+                SongDetail(snapshot: expanded,
+                           current: player.status == .playing ? meta : nil,
+                           stationName: player.station?.name ?? "")
+            }
+        }
         // Swipe right from anywhere to go back, as iOS 26 does for pushed
         // screens. The screen follows the finger over the list, then either
         // finishes leaving or springs back.
@@ -327,6 +338,9 @@ private struct StreamMeta: View {
     }
 
     let meta: Content?
+    /// Called with the song when a truncated (or, beside the art, scrolling)
+    /// title is tapped, to open it in full.
+    let onExpand: (Content) -> Void
     @State private var shown: Content?
     @State private var visible: Bool
     @State private var swap: Task<Void, Never>?
@@ -347,8 +361,10 @@ private struct StreamMeta: View {
     /// the screen's first frame and slides in with it. Filling it in from
     /// onAppear instead lands it in a later update, drawn in place while the
     /// screen slides under it.
-    init(meta: Content?, leading: Bool = false, inline: Bool = false) {
+    init(meta: Content?, leading: Bool = false, inline: Bool = false,
+         onExpand: @escaping (Content) -> Void) {
         self.meta = meta
+        self.onExpand = onExpand
         self.leading = leading
         self.inline = inline
         _shown = State(initialValue: meta)
@@ -401,6 +417,36 @@ private struct StreamMeta: View {
         .multilineTextAlignment(leading ? .leading : .center)
         // Inline it's always its full height; hanging, it fits the room given.
         .fixedSize(horizontal: false, vertical: inline)
+        // Whether any of it is cut off: the same text laid out with all the
+        // room it wants, against what it got. Hanging, it wraps to the same
+        // width and only the height can run out; inline, each line is one
+        // line and only the width can.
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { shownSize = $0 }
+        .background {
+            if let shown, !shown.isError {
+                VStack(spacing: songToArtist) {
+                    Text(shown.song).font(.title2.weight(.semibold))
+                    if let artist = shown.artist {
+                        Text(artist).font(.body.italic())
+                    }
+                }
+                .fixedSize(horizontal: inline, vertical: true)
+                .hidden()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { fullSize = $0 }
+            }
+        }
+        // Tap a cut-off title to read it all. Errors are short sentences
+        // with their own wrapping, and aren't titles anyway.
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard truncated, let shown else { return }
+            onExpand(shown)
+        }
+        .accessibilityActions {
+            if truncated, let shown {
+                Button("Show Full Title") { onExpand(shown) }
+            }
+        }
         .frame(height: inline && shown == nil ? 0 : nil, alignment: .top)
         .padding(.top, inline && shown != nil ? nameToSong : 0)
         // Long-press for Copy: song and artist together, as plain text, rather
@@ -414,6 +460,15 @@ private struct StreamMeta: View {
         }
         .opacity(visible ? 1 : 0)
         .onChange(of: meta) { _, next in show(next) }
+    }
+
+    @State private var shownSize: CGSize = .zero
+    @State private var fullSize: CGSize = .zero
+
+    private var truncated: Bool {
+        guard let shown, !shown.isError else { return false }
+        return fullSize.height > shownSize.height + 0.5
+            || fullSize.width > shownSize.width + 0.5
     }
 
     private func show(_ next: Content?) {
@@ -505,5 +560,111 @@ private struct Marquee<Content: View>: View {
         let eased = moving * moving * (3 - 2 * moving)
         // Alternate: odd sweeps run back.
         return Int(iteration) % 2 == 0 ? eased : 1 - eased
+    }
+}
+
+/// The whole song and artist, for titles too long for Now Playing: some
+/// stations pack in where the record was found and what it sounds like. Holds
+/// the song it was opened on, so a change on the station doesn't take the text
+/// away mid-read; the new song is offered at the bottom instead, a tap away.
+/// Selectable, for copying part of it, with Copy for all of it.
+private struct SongDetail: View {
+    let current: StreamMeta.Content?
+    let stationName: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var shown: StreamMeta.Content
+    @State private var copied = false
+
+    init(snapshot: StreamMeta.Content, current: StreamMeta.Content?, stationName: String) {
+        self.current = current
+        self.stationName = stationName
+        _shown = State(initialValue: snapshot)
+    }
+
+    /// A newer song than the one shown, once the station has moved on.
+    private var newer: StreamMeta.Content? {
+        guard let current, !current.isError, current != shown else { return nil }
+        return current
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: songToArtist) {
+                Text(shown.song)
+                    .font(.title2.weight(.semibold))
+                if let artist = shown.artist {
+                    Text(artist)
+                        .font(.body.italic())
+                }
+            }
+            .foregroundStyle(Palette.fg)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) { header }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let newer {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.25)) { shown = newer }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Now playing")
+                            .font(.footnote)
+                            .foregroundStyle(Palette.muted)
+                        Text(newer.copyText)
+                            .font(.body)
+                            .foregroundStyle(Palette.accent)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Palette.panel)
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.25), value: newer)
+        .background(Palette.panel)
+        .tint(Palette.accent)
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Palette.panel)
+    }
+
+    /// Fixed sizes, like StationForm's header.
+    private var header: some View {
+        ZStack {
+            Text(stationName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Palette.fg)
+                .lineLimit(1)
+                .padding(.horizontal, 80)
+            HStack {
+                Button(copied ? "Copied" : "Copy") {
+                    UIPasteboard.general.string = shown.copyText
+                    copied = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copied = false
+                    }
+                }
+                .font(.system(size: 17))
+                .foregroundStyle(Palette.accent)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 4)
+        .background(Palette.panel)
     }
 }
