@@ -1,5 +1,6 @@
 import AVKit
 import SwiftUI
+import UIKit
 
 /// The now-playing screen, after desktop's radio hero: station art (when the
 /// station has an image), the station name, and the stream's song hung beneath
@@ -317,6 +318,12 @@ private struct StreamMeta: View {
         var song: String
         var artist: String?
         var isError: Bool
+
+        /// "Song - Artist", or just the song (or error) when there's no artist.
+        var copyText: String {
+            guard let artist, !isError else { return song }
+            return "\(song) - \(artist)"
+        }
     }
 
     let meta: Content?
@@ -396,8 +403,15 @@ private struct StreamMeta: View {
         .fixedSize(horizontal: false, vertical: inline)
         .frame(height: inline && shown == nil ? 0 : nil, alignment: .top)
         .padding(.top, inline && shown != nil ? nameToSong : 0)
-        // Copyable, as on desktop: long-press the song or artist for Copy.
-        .textSelection(.enabled)
+        // Long-press for Copy: song and artist together, as plain text, rather
+        // than textSelection's one Text at a time (and rich text at that).
+        .contextMenu {
+            if let shown {
+                Button("Copy", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = shown.copyText
+                }
+            }
+        }
         .opacity(visible ? 1 : 0)
         .onChange(of: meta) { _, next in show(next) }
     }
