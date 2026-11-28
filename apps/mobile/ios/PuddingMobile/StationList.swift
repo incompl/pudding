@@ -63,7 +63,12 @@ struct StationList: View {
                 NowPlaying(
                     player: store.player,
                     onPlayPause: { store.playPause() },
-                    onBack: { withAnimation(slide) { showNowPlaying = false } }
+                    onBack: {
+                        // Back before the slide in finished: the list catches
+                        // up now, while Now Playing still covers it.
+                        catchUpBehindNowPlaying()
+                        withAnimation(slide) { showNowPlaying = false }
+                    }
                 )
                 .offset(x: revealX ?? 0)
                 .transition(.move(edge: .trailing))
@@ -96,10 +101,36 @@ struct StationList: View {
         store.player.station != nil && !editMode.isEditing && !showNowPlaying
     }
 
-    /// Called once Now Playing covers the list: the bar comes back here,
-    /// unanimated, behind it, not by fading in as the keyboard finishes going
-    /// down mid-slide (keyboardWillHide skips it while Now Playing is up).
-    private func showBarBehindNowPlaying() {
+    /// Slides Now Playing in over the list, from wherever a reveal has got it
+    /// to (revealX goes too, so one still springing back turns around and
+    /// comes in). The list catches up once it's covered.
+    private func openNowPlaying() {
+        withAnimation(slide) {
+            showNowPlaying = true
+            revealX = nil
+        }
+        // A timer, not withAnimation's completion, which let the list's
+        // changes show during the slide. Stored, so back before it fires can
+        // cancel it: left running, it would clear keyboardUp under a keyboard
+        // brought up since, and the bar would show through it.
+        covered?.cancel()
+        covered = Task {
+            try? await Task.sleep(for: .seconds(slideDuration))
+            guard !Task.isCancelled else { return }
+            catchUpBehindNowPlaying()
+        }
+    }
+
+    @State private var covered: Task<Void, Never>?
+
+    /// Called once Now Playing covers the list, or on back if that's sooner.
+    /// The tapped row's accent lands, and the bar comes back, unanimated,
+    /// behind it, not by fading in as the keyboard finishes going down
+    /// mid-slide (keyboardWillHide skips it while Now Playing is coming in).
+    private func catchUpBehindNowPlaying() {
+        covered?.cancel()
+        covered = nil
+        heldPlayer = nil
         keyboardUp = false
     }
 
@@ -127,17 +158,8 @@ struct StationList: View {
                 // Past a third of the way, or flicked hard enough to get past
                 // halfway on momentum.
                 if width - x > width / 3 || -drag.predictedEndTranslation.width > width / 2 {
-                    withAnimation(slide) {
-                        showNowPlaying = true
-                        revealX = nil
-                    }
-                    Task {
-                        try? await Task.sleep(for: .seconds(slideDuration))
-                        showBarBehindNowPlaying()
-                    }
+                    openNowPlaying()
                 } else {
-                    // Springing back, the keyboard (if it was up) is already
-                    // down or going, and keyboardWillHide has brought the bar back.
                     springBack()
                 }
             }
@@ -146,6 +168,11 @@ struct StationList: View {
     /// Sends a part-way Now Playing back out to the right.
     private func springBack() {
         guard revealX != nil else { return }
+        // The keyboard (if it was up) went as the drag started, and
+        // keyboardWillHide left the bar hidden in case it went through. It's
+        // back now, as Now Playing starts out, so leaving uncovers it, as
+        // back does; at the end of the spring it would pop in late.
+        keyboardUp = false
         withAnimation(.spring(duration: 0.3)) {
             revealX = UIScreen.main.bounds.width
         } completion: {
@@ -181,19 +208,7 @@ struct StationList: View {
                             searching = false
                             heldPlayer = store.player
                             store.open(row.station)
-                            // revealX too, so a reveal still springing back
-                            // turns around and comes in.
-                            withAnimation(slide) {
-                                showNowPlaying = true
-                                revealX = nil
-                            }
-                            // A timer, not withAnimation's completion, which let
-                            // these show during the slide.
-                            Task {
-                                try? await Task.sleep(for: .seconds(slideDuration))
-                                heldPlayer = nil
-                                showBarBehindNowPlaying()
-                            }
+                            openNowPlaying()
                         }
                         .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                         .listRowBackground(Palette.bg)
@@ -267,9 +282,10 @@ struct StationList: View {
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                 // A station pick sends the keyboard down while Now Playing
-                // slides in; the tap handler brings the bar back once it's
-                // covered.
-                guard !showNowPlaying else { return }
+                // slides in, and so does a swipe pulling it in, before it's
+                // known whether it'll arrive; openNowPlaying or springBack
+                // brings the bar back.
+                guard !showNowPlaying, dragIsReveal != true else { return }
                 // Unanimated, as the keyboard starts down: the bar takes its
                 // final place behind the keyboard, which uncovers it. An
                 // animated change here, mid-scroll, cut the scroll short.
@@ -362,10 +378,7 @@ struct StationList: View {
         return HStack(spacing: 0) {
             Button {
                 searching = false
-                withAnimation(slide) {
-                    showNowPlaying = true
-                    revealX = nil
-                }
+                openNowPlaying()
             } label: {
                 HStack(spacing: 10) {
                     Artwork(url: station.image, name: station.name, size: 40)
