@@ -11,7 +11,6 @@ struct AccentTheme: Identifiable {
     let id: String
     let name: String
     let accent: UInt32
-    let accentDim: UInt32
 }
 
 enum ThemeMode: String {
@@ -24,21 +23,21 @@ final class Theme {
     static let shared = Theme()
 
     static let darkThemes = [
-        AccentTheme(id: "pistachio", name: "Pistachio", accent: 0xb5d17a, accentDim: 0x7e9152),
-        AccentTheme(id: "dreamcicle", name: "Dreamcicle", accent: 0xf5a966, accentDim: 0xbe7637),
-        AccentTheme(id: "blackberry", name: "Blackberry", accent: 0xdb6bf4, accentDim: 0xa94fc0),
-        AccentTheme(id: "blueberry", name: "Blueberry", accent: 0x3ea9ff, accentDim: 0x217fcb),
-        AccentTheme(id: "banana", name: "Banana", accent: 0xf0d375, accentDim: 0xb19843),
-        AccentTheme(id: "strawberry", name: "Strawberry", accent: 0xef6c7e, accentDim: 0xc14858),
+        AccentTheme(id: "pistachio", name: "Pistachio", accent: 0xb5d17a),
+        AccentTheme(id: "dreamcicle", name: "Dreamcicle", accent: 0xf5a966),
+        AccentTheme(id: "blackberry", name: "Blackberry", accent: 0xdb6bf4),
+        AccentTheme(id: "blueberry", name: "Blueberry", accent: 0x3ea9ff),
+        AccentTheme(id: "banana", name: "Banana", accent: 0xf0d375),
+        AccentTheme(id: "strawberry", name: "Strawberry", accent: 0xef6c7e),
     ]
 
     static let lightThemes = [
-        AccentTheme(id: "apple", name: "Apple", accent: 0x00a86b, accentDim: 0x007a4e),
-        AccentTheme(id: "apricot", name: "Apricot", accent: 0xff740a, accentDim: 0xc55a08),
-        AccentTheme(id: "grape", name: "Grape", accent: 0xa32bff, accentDim: 0x701ab3),
-        AccentTheme(id: "raspberry", name: "Raspberry", accent: 0x0a3dff, accentDim: 0x1334ae),
-        AccentTheme(id: "coffee", name: "Coffee", accent: 0x966428, accentDim: 0x673018),
-        AccentTheme(id: "fruitpunch", name: "Fruit Punch", accent: 0xf61d52, accentDim: 0xc31641),
+        AccentTheme(id: "apple", name: "Apple", accent: 0x00a86b),
+        AccentTheme(id: "apricot", name: "Apricot", accent: 0xff740a),
+        AccentTheme(id: "grape", name: "Grape", accent: 0xa32bff),
+        AccentTheme(id: "raspberry", name: "Raspberry", accent: 0x0a3dff),
+        AccentTheme(id: "coffee", name: "Coffee", accent: 0x966428),
+        AccentTheme(id: "fruitpunch", name: "Fruit Punch", accent: 0xf61d52),
     ]
 
     static func themes(for scheme: ColorScheme) -> [AccentTheme] {

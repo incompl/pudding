@@ -97,20 +97,14 @@ struct SettingsView: View {
     }
 }
 
-/// The accent as a single dot edged in its dim partner, so it holds up on
-/// whichever menu surface it lands on. Rendered as an original-color image so
+/// The accent as a single solid dot. Rendered as an original-color image so
 /// the menu doesn't tint it.
 private enum Swatch {
     static func image(_ theme: AccentTheme) -> UIImage {
-        let d: CGFloat = 14, line: CGFloat = 1
-        let rect = CGRect(x: 0, y: 0, width: d, height: d)
+        let rect = CGRect(x: 0, y: 0, width: 14, height: 14)
         return UIGraphicsImageRenderer(size: rect.size).image { _ in
-            let path = UIBezierPath(ovalIn: rect.insetBy(dx: line / 2, dy: line / 2))
-            path.lineWidth = line
             Palette.rgb(theme.accent).setFill()
-            path.fill()
-            Palette.rgb(theme.accentDim).setStroke()
-            path.stroke()
+            UIBezierPath(ovalIn: rect).fill()
         }
         .withRenderingMode(.alwaysOriginal)
     }
