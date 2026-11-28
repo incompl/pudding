@@ -96,7 +96,7 @@ struct NowPlaying: View {
             .overlayPreferenceValue(MetaBounds.self) { bounds in
                 GeometryReader { proxy in
                     if let name = bounds.name, let button = bounds.button {
-                        let top = proxy[name].maxY + 6
+                        let top = proxy[name].maxY + nameToSong
                         let height = max(0, proxy[button].minY - 12 - top)
                         StreamMeta(meta: meta)
                             .frame(width: max(0, proxy.size.width - 64), height: height, alignment: .top)
@@ -307,6 +307,11 @@ private struct MetaBounds: PreferenceKey {
     }
 }
 
+/// The gaps from the station name down to the song, and from the song down to
+/// the artist.
+private let nameToSong: CGFloat = 3
+private let songToArtist: CGFloat = 3
+
 private struct StreamMeta: View {
     struct Content: Equatable {
         var song: String
@@ -344,7 +349,7 @@ private struct StreamMeta: View {
     }
 
     var body: some View {
-        VStack(alignment: leading ? .leading : .center, spacing: 6) {
+        VStack(alignment: leading ? .leading : .center, spacing: songToArtist) {
             if let shown {
                 if inline && !shown.isError {
                     // One line each, scrolling when too long, as in desktop's
@@ -390,7 +395,7 @@ private struct StreamMeta: View {
         // Inline it's always its full height; hanging, it fits the room given.
         .fixedSize(horizontal: false, vertical: inline)
         .frame(height: inline && shown == nil ? 0 : nil, alignment: .top)
-        .padding(.top, inline && shown != nil ? 6 : 0)
+        .padding(.top, inline && shown != nil ? nameToSong : 0)
         // Copyable, as on desktop: long-press the song or artist for Copy.
         .textSelection(.enabled)
         .opacity(visible ? 1 : 0)
