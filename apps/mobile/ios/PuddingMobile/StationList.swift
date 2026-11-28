@@ -31,6 +31,7 @@ struct StationList: View {
             let store = StationStore()
             _store = State(initialValue: store)
             _editMode = State(initialValue: fixture.editMode == true ? .active : .inactive)
+            _deletable = State(initialValue: fixture.editMode == true)
             _query = State(initialValue: fixture.query ?? "")
             _showNowPlaying = State(initialValue: fixture.screen == .nowPlaying)
             _showSettings = State(initialValue: fixture.screen == .settings)
@@ -69,6 +70,15 @@ struct StationList: View {
                 .zIndex(1)
             }
         }
+        // A drag the system cancels (Home, Control Center, a call) never
+        // reaches onEnded, so it would leave Now Playing part-way over the
+        // list. The gesture state resets either way; finding the drag still
+        // set when it does means it was cancelled.
+        .onChange(of: revealTracking) { _, tracking in
+            guard !tracking, dragIsReveal != nil else { return }
+            dragIsReveal = nil
+            springBack()
+        }
     }
 
     /// While a left swipe on the list is pulling Now Playing in, how far it
@@ -77,6 +87,8 @@ struct StationList: View {
     /// Set once per drag from its first movement, as in Now Playing's swipe
     /// back: only a mostly-horizontal, leftward drag pulls it in.
     @State private var dragIsReveal: Bool?
+    /// True while swipeToNowPlaying is in progress, ended or cancelled.
+    @GestureState private var revealTracking = false
 
     /// Only with a station to open, and not in Edit mode (no bar there to
     /// stand for). Works with the keyboard up, which goes as the swipe starts.
@@ -97,6 +109,7 @@ struct StationList: View {
     /// alone.
     private var swipeToNowPlaying: some Gesture {
         DragGesture(minimumDistance: 10)
+            .updating($revealTracking) { _, tracking, _ in tracking = true }
             .onChanged { drag in
                 let t = drag.translation
                 if dragIsReveal == nil {
@@ -125,14 +138,23 @@ struct StationList: View {
                 } else {
                     // Springing back, the keyboard (if it was up) is already
                     // down or going, and keyboardWillHide has brought the bar back.
-                    withAnimation(.spring(duration: 0.3)) {
-                        revealX = width
-                    } completion: {
-                        // Unless a new drag has started meanwhile.
-                        if dragIsReveal == nil { revealX = nil }
-                    }
+                    springBack()
                 }
             }
+    }
+
+    /// Sends a part-way Now Playing back out to the right.
+    private func springBack() {
+        guard revealX != nil else { return }
+        withAnimation(.spring(duration: 0.3)) {
+            revealX = UIScreen.main.bounds.width
+        } completion: {
+            // Unless a new reveal has picked it up meanwhile. Any other drag
+            // (a scroll) leaves it to be cleared here: nothing else would,
+            // and a leftover offset keeps Now Playing off screen when it's
+            // next opened.
+            if dragIsReveal != true { revealX = nil }
+        }
     }
 
     private var list: some View {
@@ -159,7 +181,12 @@ struct StationList: View {
                             searching = false
                             heldPlayer = store.player
                             store.open(row.station)
-                            withAnimation(slide) { showNowPlaying = true }
+                            // revealX too, so a reveal still springing back
+                            // turns around and comes in.
+                            withAnimation(slide) {
+                                showNowPlaying = true
+                                revealX = nil
+                            }
                             // A timer, not withAnimation's completion, which let
                             // these show during the slide.
                             Task {
@@ -179,19 +206,14 @@ struct StationList: View {
                         // Deleting is Edit mode only (the red minus buttons):
                         // outside it, onDelete would also turn on swipe to
                         // delete, and a left swipe on the list belongs to Now
-                        // Playing. Custom swipe actions replace onDelete's,
-                        // and these are empty outside Edit.
-                        .swipeActions(edge: .trailing) {
-                            if editMode.isEditing {
-                                Button("Delete", role: .destructive) { store.delete(row.id) }
-                            }
-                        }
+                        // Playing. (Empty swipeActions don't stop it; it
+                        // falls back to onDelete's.) See `deletable` for why
+                        // this isn't just editMode.
+                        .deleteDisabled(!deletable)
                 }
                 // Both handlers are always on, and the rows keep them to Edit
-                // mode (above). Switching delete on with Edit, by handler or
-                // by deleteDisabled, makes List rebuild its rows already in
-                // Edit, so they jump instead of sliding over. Offsets are into
-                // the visible rows, so they go by id.
+                // mode (above). Offsets are into the visible rows, so they go
+                // by id.
                 .onDelete { offsets in
                     let rows = visibleRows
                     for i in offsets { store.delete(rows[i].id) }
@@ -283,7 +305,7 @@ struct StationList: View {
                     // Editing works on the whole list, so it ends any search.
                     searching = false
                     query = ""
-                    withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    toggleEdit()
                 }
             }
             .font(.system(size: 17))
@@ -294,6 +316,36 @@ struct StationList: View {
         .padding(.horizontal, 16)
         .frame(height: 44)
         .background(Palette.bg)
+    }
+
+    /// Whether rows can be deleted: Edit mode, but switched separately from
+    /// it. Changing it makes List rebuild its rows, and rows rebuilt already
+    /// in Edit jump there instead of sliding over. So it goes on a moment
+    /// before Edit starts and off once Edit has finished going, both while
+    /// the rows are out of Edit and it can't be seen.
+    @State private var deletable = false
+    @State private var deletableOff: Task<Void, Never>?
+
+    private func toggleEdit() {
+        deletableOff?.cancel()
+        if editMode.isEditing {
+            withAnimation { editMode = .inactive }
+            deletableOff = Task {
+                // The length of the rows' Edit slide, and a little over.
+                try? await Task.sleep(for: .seconds(0.4))
+                guard !Task.isCancelled else { return }
+                deletable = false
+            }
+        } else if deletable {
+            // Still on from an Edit just left.
+            withAnimation { editMode = .active }
+        } else {
+            deletable = true
+            // The next turn of the run loop, once the rows have been rebuilt.
+            DispatchQueue.main.async {
+                withAnimation { editMode = .active }
+            }
+        }
     }
 
     /// What's on, with play/pause on the right; tap the rest to open Now
@@ -310,7 +362,10 @@ struct StationList: View {
         return HStack(spacing: 0) {
             Button {
                 searching = false
-                withAnimation(slide) { showNowPlaying = true }
+                withAnimation(slide) {
+                    showNowPlaying = true
+                    revealX = nil
+                }
             } label: {
                 HStack(spacing: 10) {
                     Artwork(url: station.image, name: station.name, size: 40)

@@ -114,7 +114,19 @@ struct NowPlaying: View {
         // finishes leaving or springs back.
         .offset(x: dragX)
         .gesture(swipeBack)
+        // A drag the system cancels (Home, Control Center, a call) never
+        // reaches onEnded, so it would leave the screen part-way over the
+        // list. The gesture state resets either way; finding the drag still
+        // set when it does means it was cancelled, and it springs back.
+        .onChange(of: swipeTracking) { _, tracking in
+            guard !tracking, dragIsBack != nil else { return }
+            dragIsBack = nil
+            withAnimation(.spring(duration: 0.3)) { dragX = 0 }
+        }
     }
+
+    /// True while swipeBack is in progress, ended or cancelled.
+    @GestureState private var swipeTracking = false
 
     /// How far the screen has been dragged right.
     @State private var dragX: CGFloat = 0
@@ -124,6 +136,7 @@ struct NowPlaying: View {
 
     private var swipeBack: some Gesture {
         DragGesture(minimumDistance: 10)
+            .updating($swipeTracking) { _, tracking, _ in tracking = true }
             .onChanged { drag in
                 let t = drag.translation
                 if dragIsBack == nil { dragIsBack = t.width > abs(t.height) }
