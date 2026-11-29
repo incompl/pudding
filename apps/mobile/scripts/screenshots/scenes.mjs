@@ -183,7 +183,7 @@ export const posters = [
     // Where stations come from: any stream you have the URL of, not a
     // catalogue. Add Station over the poster list, filled in and ready to add.
     id: '03-add-station',
-    headline: 'Paste the URL to add a station.',
+    headline: 'Add a station by\u00A0pasting its URL.',
     fixture: {
       stations: POSTER_STATIONS,
       player: playing(0, 'The Deep Sweetness', 'Fictional People'),
