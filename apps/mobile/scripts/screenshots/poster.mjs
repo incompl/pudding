@@ -25,24 +25,23 @@ const ASPECT = SCREEN.height / SCREEN.width;
 const SHOT_BOTTOM = 44;
 
 // A poster with several faces tiles them two by two, filled down each column
-// (desktop's themes poster puts one mode per column), with one gap on both axes
-// and the caption's own side margins. The bottom margin is the single
-// screen's, so the set's phones all stand on the same line.
-const GRID_SIDE = 28;
+// (desktop's themes poster puts one mode per column), with one gap on both axes.
+// The grid fills exactly the single screen's box, top and bottom, so every
+// poster's headline sits in the same band and the set's phones start and stand
+// on the same lines as the carousel swipes.
 const GRID_GAP = 20;
 
 /** Where each capture sits, in CSS px. */
 function slots(count) {
-  if (count === 1) {
-    const height = Math.round(SHOT_WIDTH * ASPECT);
-    return [{ left: (FRAME.width - SHOT_WIDTH) / 2, top: FRAME.height - height - SHOT_BOTTOM, width: SHOT_WIDTH, height }];
-  }
+  const single = Math.round(SHOT_WIDTH * ASPECT);
+  const top = FRAME.height - single - SHOT_BOTTOM;
+  if (count === 1) return [{ left: (FRAME.width - SHOT_WIDTH) / 2, top, width: SHOT_WIDTH, height: single }];
   if (count !== 4) throw new Error(`A poster tiles one capture or four, not ${count}`);
-  const width = (FRAME.width - GRID_SIDE * 2 - GRID_GAP) / 2;
-  const height = width * ASPECT;
-  const top = FRAME.height - SHOT_BOTTOM - height * 2 - GRID_GAP;
+  const height = (single - GRID_GAP) / 2;
+  const width = height / ASPECT;
+  const left = (FRAME.width - width * 2 - GRID_GAP) / 2;
   return [0, 1, 2, 3].map((i) => ({
-    left: GRID_SIDE + Math.floor(i / 2) * (width + GRID_GAP),
+    left: left + Math.floor(i / 2) * (width + GRID_GAP),
     top: top + (i % 2) * (height + GRID_GAP),
     width, height,
   }));

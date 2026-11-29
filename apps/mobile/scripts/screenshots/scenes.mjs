@@ -3,17 +3,27 @@
 // theme, and the text size. `screens` are the UI-testing set; `posters` are the
 // App Store images, each one a scene with a headline.
 //
-// Every station, song and artist here is invented. The art is the photography
+// Every station, song and artist here is invented. Art 1–3 is the photography
 // tracked in apps/desktop/images, the same pictures desktop's screenshot
-// library uses, served to the app from disk under made-up web URLs.
+// library uses; 4–11 are mobile's own, in ./images. All of it is served to the
+// app from disk under made-up web URLs.
 import path from 'node:path';
 
 const IMAGES = path.resolve(import.meta.dirname, '../../../desktop/images');
+const MOBILE_IMAGES = path.resolve(import.meta.dirname, 'images');
 const art = (n) => `https://art.example.com/station-${n}.jpg`;
 const images = {
   [art(1)]: path.join(IMAGES, 'sample album art 1.jpg'),
   [art(2)]: path.join(IMAGES, 'sample album art 2.jpg'),
   [art(3)]: path.join(IMAGES, 'sample album art 3.jpg'),
+  [art(4)]: path.join(MOBILE_IMAGES, 'station art 4.jpg'),
+  [art(5)]: path.join(MOBILE_IMAGES, 'station art 5.jpg'),
+  [art(6)]: path.join(MOBILE_IMAGES, 'station art 6.jpg'),
+  [art(7)]: path.join(MOBILE_IMAGES, 'station art 7.jpg'),
+  [art(8)]: path.join(MOBILE_IMAGES, 'station art 8.jpg'),
+  [art(9)]: path.join(MOBILE_IMAGES, 'station art 9.jpg'),
+  [art(10)]: path.join(MOBILE_IMAGES, 'station art 10.jpg'),
+  [art(11)]: path.join(MOBILE_IMAGES, 'station art 11.jpg'),
 };
 
 const station = (name, slug, image) => ({ name, url: `https://stream.example.com/${slug}`, ...(image && { image }) });
@@ -112,12 +122,30 @@ export const screens = [
   { id: 'nowplaying-text-ax5', contentSize: 'accessibility-extra-extra-extra-large', fixture: { stations: STATIONS, player: playing(0), screen: 'nowPlaying' } },
 ];
 
+// The posters' station list: Pudding FM on top, then STATIONS and two more,
+// every one with art and no picture twice. Eleven rows exactly fill the screen
+// above the mini player; a twelfth would be off it. Pudding FM keeps art 2
+// (see below), so Low Tide Radio gives it up.
+const POSTER_STATIONS = [
+  station('Pudding FM', 'pudding', art(2)),
+  station('Vibetown USA', 'nightbus', art(4)),
+  station('Atonal Noise Radio', 'lowtide', art(3)),
+  station('Psychedelic Grooves', 'velvet', art(1)),
+  station('Folktronica FM', 'kitchen', art(5)),
+  station('All Atmospheric Black Metal', 'static', art(7)),
+  station('Bedroom Music', 'kettle', art(6)),
+  station('Pour Over Or Die', 'deeppile', art(9)),
+  station('Nine Cavities Pop', 'secondshift', art(10)),
+  station('Vinyls I Found In The Woods', 'canyon', art(8)),
+  station('80 BPM & 30 MPH', 'afterglow', art(11)),
+];
+
 // The lead poster's Now Playing, which the themes poster repeats in each
 // appearance. The cover is desktop's lead-poster photograph (HERO_COVER in
 // apps/desktop/scripts/gen-screenshot-library.mjs), so the two stores' first
 // images read as one product.
 const HERO_NOW_PLAYING = {
-  stations: [station('Pudding FM', 'pudding', art(2)), ...STATIONS],
+  stations: POSTER_STATIONS,
   player: playing(0, 'The Deep Sweetness', 'Fictional People'),
   screen: 'nowPlaying',
 };
@@ -140,22 +168,35 @@ const THEME_FACES = [
 export const posters = [
   {
     id: '01-now-playing',
-    headline: 'Internet radio, beautifully simple.',
+    headline: 'Internet radio. Beautifully simple.',
     fixture: HERO_NOW_PLAYING,
   },
   {
     id: '02-stations',
-    headline: 'Your station list. Nothing else.',
+    headline: 'Build your own station list.',
     fixture: {
-      stations: [station('Pudding FM', 'pudding', art(2)), ...STATIONS],
+      stations: POSTER_STATIONS,
       player: playing(0, 'The Deep Sweetness', 'Fictional People'),
+    },
+  },
+  {
+    // Where stations come from: any stream you have the URL of, not a
+    // catalogue. Add Station over the poster list, filled in and ready to add.
+    id: '03-add-station',
+    headline: 'Paste the URL to add a station.',
+    fixture: {
+      stations: POSTER_STATIONS,
+      player: playing(0, 'The Deep Sweetness', 'Fictional People'),
+      screen: 'add',
+      editMode: true,
+      draft: { name: 'Custard After Dark', url: 'https://stream.example.com/custard' },
     },
   },
   {
     // Desktop's 05-themes on a phone: the same screen four times, nothing
     // different but the colours.
-    id: '03-themes',
-    headline: 'Light or dark mode.',
+    id: '04-themes',
+    headline: 'Pick your flavor.',
     faces: THEME_FACES.map((face) => ({
       id: face.id,
       args: ['-themeMode', face.mode, face.mode === 'dark' ? '-darkAccent' : '-lightAccent', face.theme],

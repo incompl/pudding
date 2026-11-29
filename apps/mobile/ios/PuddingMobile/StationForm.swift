@@ -20,9 +20,14 @@ struct StationForm: View {
     init(editing original: Station? = nil, onSave: @escaping (Station) -> Void) {
         self.original = original
         self.onSave = onSave
-        _name = State(initialValue: original?.name ?? "")
-        _url = State(initialValue: original?.url ?? "")
-        _image = State(initialValue: original?.image ?? "")
+        var filled = original
+        #if DEBUG
+        // A screenshot fixture can open Add Station part filled in.
+        if original == nil { filled = Fixture.current?.draft }
+        #endif
+        _name = State(initialValue: filled?.name ?? "")
+        _url = State(initialValue: filled?.url ?? "")
+        _image = State(initialValue: filled?.image ?? "")
     }
 
     /// Only the stream URL is required. A blank name falls back to the URL,
@@ -98,7 +103,7 @@ struct StationForm: View {
         .presentationBackground(Palette.panel)
         // A new station starts typing; an edit opens on what's there, the
         // way Contacts does, so the keyboard doesn't cover it.
-        .onAppear { if original == nil { focused = .name } }
+        .onAppear { if original == nil && name.isEmpty { focused = .name } }
     }
 
     /// Fixed sizes, like UIKit's navigation bar (see StationList's header).

@@ -31,7 +31,8 @@ signal and battery) and text-size changes never touch the simulator you develop
 on. Each scene is a fresh launch, and a capture is accepted once two in a row
 match.
 
-Station art is the photography in `apps/desktop/images`. Stations keep made-up
+Station art is the photography in `apps/desktop/images`, plus mobile's own in
+`images/` here. Stations keep made-up
 `https://art.example.com/…` URLs, because the Edit Station form shows the URL,
 and the image cache is seeded from the files on disk.
 
@@ -68,7 +69,7 @@ and captures macOS windows, and mobile launches a simulator app into a fixture.
 ## Adding a scene
 
 Add an entry to `screens` (or `posters`) in `scenes.mjs`. A poster with
-`faces` instead of a `fixture` (see `03-themes`) is one launch per face, each
+`faces` instead of a `fixture` (see `04-themes`) is one launch per face, each
 with its own `args` and `fixture`, tiled two by two and filled down each column.
 The run fails if any two faces capture identically, which means a launch
 argument never reached the app. If it needs a state

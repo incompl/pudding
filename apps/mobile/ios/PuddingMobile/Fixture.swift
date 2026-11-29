@@ -35,6 +35,8 @@ struct Fixture: Decodable {
     var screen: Screen?
     /// Index into `stations` of the one open in Edit Station.
     var editStation: Int?
+    /// What's already typed into Add Station.
+    var draft: Station?
     var editMode: Bool?
     var query: String?
     /// "landscape" turns the window on its side; the simulator has no way to
