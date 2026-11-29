@@ -87,8 +87,7 @@ export async function reset(device) {
 
 // A capture is accepted once two in a row agree, which waits out the launch,
 // sheet presentations and image fades without guessing how long they take. A
-// screen that never agrees has something moving forever (the marquee is held
-// still by the fixture for exactly this reason) and fails rather than
+// screen that never agrees has something moving forever and fails rather than
 // publishing whichever frame it happened to be on.
 const SETTLE_GAP_MS = 400;
 const SETTLE_TRIES = 25;

@@ -43,11 +43,14 @@ struct NowPlaying: View {
                         // the button weren't there. As in desktop's mini
                         // player, the song takes part in the layout here: with
                         // none the name centers alone, and the first title
-                        // moves it up once. Song and artist are a line each,
-                        // so later titles swap in without moving it. The
-                        // bottom spacer keeps the button's room: centered
-                        // text stays clear of it, and only text tall enough
-                        // to reach it (large Dynamic Type) is pushed up.
+                        // moves it up. The song wraps to as many lines as fit
+                        // (name and artist get one each, the song the rest),
+                        // so a title on a different number of lines moves the
+                        // name too, while the song is faded out between
+                        // titles; one on the same number doesn't. The bottom
+                        // spacer keeps the button's room: centered text stays
+                        // clear of it, and only text tall enough to reach it
+                        // is pushed up, then runs out into "…".
                         VStack(alignment: .leading, spacing: 0) {
                             Spacer(minLength: 0)
                             nameText(leading: true)
@@ -201,7 +204,8 @@ struct NowPlaying: View {
             .foregroundStyle(meta == nil ? Palette.fg : Palette.muted)
             .animation(.easeInOut(duration: 0.6), value: meta == nil)
             .multilineTextAlignment(leading ? .leading : .center)
-            .lineLimit(2)
+            // Beside the art the room is short, and the song gets it.
+            .lineLimit(leading ? 1 : 2)
             .frame(maxWidth: .infinity, alignment: leading ? .leading : .center)
     }
 
@@ -338,8 +342,8 @@ private struct StreamMeta: View {
     }
 
     let meta: Content?
-    /// Called with the song when a truncated (or, beside the art, scrolling)
-    /// title is tapped, to open it in full.
+    /// Called with the song when a truncated title is tapped, to open it in
+    /// full.
     let onExpand: (Content) -> Void
     @State private var shown: Content?
     @State private var visible: Bool
@@ -351,10 +355,9 @@ private struct StreamMeta: View {
     /// Left aligned beside the art in landscape; centered otherwise.
     let leading: Bool
     /// Set when the block takes part in the layout (landscape) instead of
-    /// hanging: 6pt below the name while it has text, no room at all when it
-    /// has none. Song and artist get one line each, the artist's kept even
-    /// when there's none, so the block is the same height for every title and
-    /// the name never moves on a song change. Errors still wrap.
+    /// hanging: `nameToSong` below the name while it has text, no room at all
+    /// when it has none, and as tall as its lines in between, so the name
+    /// moves when the number of lines does.
     let inline: Bool
 
     /// Starts already showing whatever is current, so on the push it's part of
@@ -374,53 +377,32 @@ private struct StreamMeta: View {
     var body: some View {
         VStack(alignment: leading ? .leading : .center, spacing: songToArtist) {
             if let shown {
-                if inline && !shown.isError {
-                    // One line each, scrolling when too long, as in desktop's
-                    // mini player.
-                    Marquee(key: shown.song) {
-                        Text(shown.song)
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(Palette.fg)
-                    }
-                } else {
-                    // As many lines as the room below the name allows.
-                    // Errors are sentences, not titles: body size.
-                    Text(shown.song)
-                        .font(shown.isError ? .body : .title2.weight(.semibold))
-                        .foregroundStyle(shown.isError ? Palette.accent : Palette.fg)
-                        // Aligned within the column too, or a sentence
-                        // shorter than it sits centered, indented from the
-                        // name beside the art.
-                        .frame(maxWidth: shown.isError ? errorWidth : nil,
-                               alignment: leading ? .leading : .center)
-                }
+                // As many lines as the room allows. Errors are sentences,
+                // not titles: body size.
+                Text(shown.song)
+                    .font(shown.isError ? .body : .title2.weight(.semibold))
+                    .foregroundStyle(shown.isError ? Palette.accent : Palette.fg)
+                    // Aligned within the column too, or a sentence shorter
+                    // than it sits centered, indented from the name beside
+                    // the art.
+                    .frame(maxWidth: shown.isError ? errorWidth : nil,
+                           alignment: leading ? .leading : .center)
                 if let artist = shown.artist {
-                    if inline {
-                        Marquee(key: artist) {
-                            Text(artist)
-                                .font(.body.italic())
-                                .foregroundStyle(Palette.fg)
-                        }
-                    } else {
-                        // Served first, so a long song can't squeeze out
-                        // who it's by.
-                        Text(artist)
-                            .font(.body.italic())
-                            .foregroundStyle(Palette.fg)
-                            .layoutPriority(1)
-                    }
-                } else if inline && !shown.isError {
-                    Text(" ").font(.body.italic()).hidden()
+                    // Served first, so a long song can't squeeze out who it's
+                    // by. One line beside the art, where the room is short
+                    // and the song gets the rest.
+                    Text(artist)
+                        .font(.body.italic())
+                        .foregroundStyle(Palette.fg)
+                        .lineLimit(leading ? 1 : nil)
+                        .layoutPriority(1)
                 }
             }
         }
         .multilineTextAlignment(leading ? .leading : .center)
-        // Inline it's always its full height; hanging, it fits the room given.
-        .fixedSize(horizontal: false, vertical: inline)
         // Whether any of it is cut off: the same text laid out with all the
-        // room it wants, against what it got. Hanging, it wraps to the same
-        // width and only the height can run out; inline, each line is one
-        // line and only the width can.
+        // room it wants, against what it got. It wraps to the same width, so
+        // only the height can run out.
         .onGeometryChange(for: CGSize.self) { $0.size } action: { shownSize = $0 }
         .background {
             if let shown, !shown.isError {
@@ -430,7 +412,7 @@ private struct StreamMeta: View {
                         Text(artist).font(.body.italic())
                     }
                 }
-                .fixedSize(horizontal: inline, vertical: true)
+                .fixedSize(horizontal: false, vertical: true)
                 .hidden()
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { fullSize = $0 }
             }
@@ -468,7 +450,6 @@ private struct StreamMeta: View {
     private var truncated: Bool {
         guard let shown, !shown.isError else { return false }
         return fullSize.height > shownSize.height + 0.5
-            || fullSize.width > shownSize.width + 0.5
     }
 
     private func show(_ next: Content?) {
@@ -498,83 +479,11 @@ private struct StreamMeta: View {
         swap = Task {
             try? await Task.sleep(for: .milliseconds(250))
             guard !Task.isCancelled else { return }
-            shown = next
+            // Animated so, when inline and on a different number of lines,
+            // the name slides to its new place as the song fades in.
+            withAnimation(.easeInOut(duration: 0.3)) { shown = next }
             withAnimation(.easeInOut(duration: 0.6)) { visible = true }
         }
-    }
-}
-
-/// One line that, when too long for its width, scrolls to show its end and
-/// back, forever: a fixed rest at either end, then a short ramp up to a
-/// constant speed and a short ramp back down. Unlike desktop's mini player,
-/// whose rests and duration scale with the overflow, a long line here moves
-/// no slower and rests no longer than a short one. Starts over when `key`
-/// changes. With Reduce Motion on it truncates instead.
-private struct Marquee<Content: View>: View {
-    let key: String
-    @ViewBuilder let content: Content
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var textWidth: CGFloat = 0
-    @State private var boxWidth: CGFloat = 0
-    @State private var start = Date.now
-
-    private var overflow: CGFloat { textWidth - boxWidth }
-    private var scrolls: Bool {
-        #if DEBUG
-        // Held at its start for screenshots, where a line that never stops
-        // moving would never settle into a capture.
-        if Fixture.current != nil { return false }
-        #endif
-        return overflow > 1 && !reduceMotion
-    }
-
-    var body: some View {
-        if reduceMotion {
-            content.lineLimit(1)
-        } else {
-            TimelineView(.animation(paused: !scrolls)) { context in
-                content
-                    .lineLimit(1)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-                    .offset(x: scrolls ? -distance(at: context.date) : 0)
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
-                    .clipped()
-            }
-            .onChange(of: key) { start = .now }
-            .onChange(of: scrolls) { start = .now }
-        }
-    }
-
-    /// Points per second once up to speed.
-    private static var speed: CGFloat { 50 }
-    /// Seconds to get up to speed, and to slow back down.
-    private static var ramp: CGFloat { 0.5 }
-    /// Seconds resting at either end.
-    private static var rest: CGFloat { 1.5 }
-
-    /// How far the line has moved left: 0 at its start, `overflow` at its end.
-    private func distance(at date: Date) -> CGFloat {
-        let d = overflow
-        // A move too short to reach full speed ramps up and straight back
-        // down, peaking lower.
-        let accel = Self.speed / Self.ramp
-        let r = min(Self.ramp, (d / accel).squareRoot())
-        let peak = accel * r
-        let move = d / peak + r
-        let leg = Self.rest + move
-        let t = CGFloat(date.timeIntervalSince(start))
-        let iteration = (t / leg).rounded(.down)
-        let m = t - iteration * leg - Self.rest
-        let x: CGFloat
-        if m <= 0 { x = 0 }
-        else if m < r { x = accel * m * m / 2 }
-        else if m < move - r { x = peak * r / 2 + peak * (m - r) }
-        else { x = d - accel * (move - m) * (move - m) / 2 }
-        // Alternate: odd legs run back.
-        return Int(iteration) % 2 == 0 ? x : d - x
     }
 }
 

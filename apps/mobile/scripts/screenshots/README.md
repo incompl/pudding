@@ -29,8 +29,7 @@ dedicated simulator, **Pudding Screenshots** (an iPhone 17 Pro Max), created on
 the first run. Keeping it separate means the status-bar override (9:41, full
 signal and battery) and text-size changes never touch the simulator you develop
 on. Each scene is a fresh launch, and a capture is accepted once two in a row
-match. Marquees are held at their start in fixture mode, because a line that
-scrolls forever would never settle.
+match.
 
 Station art is the photography in `apps/desktop/images`. Stations keep made-up
 `https://art.example.com/…` URLs, because the Edit Station form shows the URL,
