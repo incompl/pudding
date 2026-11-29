@@ -505,11 +505,11 @@ private struct StreamMeta: View {
 }
 
 /// One line that, when too long for its width, scrolls to show its end and
-/// back, forever, with desktop's mini player timing (updateMarquee and the
-/// `marquee` keyframes): a second's wait before the first move, then each
-/// sweep takes overflow / 25pt seconds (3s at least), resting at either end
-/// for the first and last 12% of it and easing in and out between. Starts
-/// over when `key` changes. With Reduce Motion on it truncates instead.
+/// back, forever: a fixed rest at either end, then a short ramp up to a
+/// constant speed and a short ramp back down. Unlike desktop's mini player,
+/// whose rests and duration scale with the overflow, a long line here moves
+/// no slower and rests no longer than a short one. Starts over when `key`
+/// changes. With Reduce Motion on it truncates instead.
 private struct Marquee<Content: View>: View {
     let key: String
     @ViewBuilder let content: Content
@@ -538,7 +538,7 @@ private struct Marquee<Content: View>: View {
                     .lineLimit(1)
                     .fixedSize()
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-                    .offset(x: scrolls ? -overflow * progress(at: context.date) : 0)
+                    .offset(x: scrolls ? -distance(at: context.date) : 0)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
                     .clipped()
@@ -548,18 +548,33 @@ private struct Marquee<Content: View>: View {
         }
     }
 
-    /// 0 at the start of the line, 1 at its end.
-    private func progress(at date: Date) -> CGFloat {
-        let t = date.timeIntervalSince(start) - 1
-        guard t > 0 else { return 0 }
-        let sweep = max(3, overflow / 25)
-        let iteration = (t / sweep).rounded(.down)
-        let f = (t - iteration * sweep) / sweep
-        let moving = min(1, max(0, (f - 0.12) / 0.76))
-        // CSS ease-in-out is a cubic Bézier; smoothstep is close enough here.
-        let eased = moving * moving * (3 - 2 * moving)
-        // Alternate: odd sweeps run back.
-        return Int(iteration) % 2 == 0 ? eased : 1 - eased
+    /// Points per second once up to speed.
+    private static var speed: CGFloat { 50 }
+    /// Seconds to get up to speed, and to slow back down.
+    private static var ramp: CGFloat { 0.5 }
+    /// Seconds resting at either end.
+    private static var rest: CGFloat { 1.5 }
+
+    /// How far the line has moved left: 0 at its start, `overflow` at its end.
+    private func distance(at date: Date) -> CGFloat {
+        let d = overflow
+        // A move too short to reach full speed ramps up and straight back
+        // down, peaking lower.
+        let accel = Self.speed / Self.ramp
+        let r = min(Self.ramp, (d / accel).squareRoot())
+        let peak = accel * r
+        let move = d / peak + r
+        let leg = Self.rest + move
+        let t = CGFloat(date.timeIntervalSince(start))
+        let iteration = (t / leg).rounded(.down)
+        let m = t - iteration * leg - Self.rest
+        let x: CGFloat
+        if m <= 0 { x = 0 }
+        else if m < r { x = accel * m * m / 2 }
+        else if m < move - r { x = peak * r / 2 + peak * (m - r) }
+        else { x = d - accel * (move - m) * (move - m) / 2 }
+        // Alternate: odd legs run back.
+        return Int(iteration) % 2 == 0 ? x : d - x
     }
 }
 
