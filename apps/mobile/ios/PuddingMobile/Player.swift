@@ -48,6 +48,11 @@ final class Player: NSObject {
 
     private override init() {
         super.init()
+        // AirPlay sends the audio from here, even to an Apple TV. Left on,
+        // AVPlayer hands an Apple TV the item's URL to fetch itself, and a
+        // `pudding-stream:` URL only opens through our StreamLoader, so it
+        // spins forever. Sending it from here also keeps the song titles.
+        player.allowsExternalPlayback = false
         // Reads the status when handled, not when observed.
         timeControl = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
             Task { @MainActor in self?.timeControlChanged() }
@@ -176,7 +181,10 @@ final class Player: NSObject {
     #endif
 
     /// Play the last station again (lock screen play, end of an interruption).
+    /// A play while it's already going is ignored: an Apple TV sends one when
+    /// its player is opened, and restarting cut the audio for a few seconds.
     private func resume() {
+        guard state.status != .playing, state.status != .loading else { return }
         if let station = state.station { play(station) }
     }
 
@@ -349,8 +357,24 @@ final class Player: NSObject {
     /// Built outside the main actor on purpose: MediaPlayer calls the closure
     /// on its own queue, and a closure formed inside Player inherits main-actor
     /// isolation, which Swift 6 checks at runtime and traps on.
+    ///
+    /// Each request gets a fresh, plain bitmap at the size asked for. The cached
+    /// picture is a decoded thumbnail (preparingThumbnail), which the lock
+    /// screen shows but AirPlay to an Apple TV didn't: it showed a blank
+    /// music note instead.
     private nonisolated static func artwork(_ picture: UIImage) -> MPMediaItemArtwork {
-        MPMediaItemArtwork(boundsSize: picture.size) { @Sendable _ in picture }
+        MPMediaItemArtwork(boundsSize: picture.size) { @Sendable size in
+            let scale = size.width > 0 && size.height > 0
+                ? min(1, size.width / picture.size.width, size.height / picture.size.height)
+                : 1
+            let target = CGSize(width: (picture.size.width * scale).rounded(),
+                                height: (picture.size.height * scale).rounded())
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: target, format: format).image { _ in
+                picture.draw(in: CGRect(origin: .zero, size: target))
+            }
+        }
     }
 }
 
