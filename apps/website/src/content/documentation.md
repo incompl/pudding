@@ -1,5 +1,3 @@
-If you hate reading AI-generated documentation, don't worry, I wrote this myself.
-
 ## What is Pudding?
 
 Pudding is a macOS music player. It plays local files and can connect to internet radio stations. It is not a streaming service or a store. You bring your own music collection and stream URLs.

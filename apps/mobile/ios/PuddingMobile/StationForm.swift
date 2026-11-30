@@ -30,14 +30,13 @@ struct StationForm: View {
         _image = State(initialValue: filled?.image ?? "")
     }
 
-    /// Only the stream URL is required. A blank name falls back to the URL,
-    /// the same as an M3U entry without #EXTINF.
+    /// The name and stream URL are required; the image is optional.
     private var station: Station? {
-        guard let stream = Self.webURL(url) else { return nil }
         let title = name.trimmingCharacters(in: .whitespaces)
+        guard !title.isEmpty, let stream = Self.webURL(url) else { return nil }
         let art = image.trimmingCharacters(in: .whitespaces)
         return Station(
-            name: title.isEmpty ? stream : title,
+            name: title,
             url: stream,
             image: art.isEmpty ? nil : art)
     }

@@ -5,13 +5,14 @@
 //                                     landscape, into a new folder
 //   pnpm screenshots -- --only list   one screen (repeatable, or comma-separated)
 //   pnpm posters                      rewrite app-store/posters
+//   pnpm docs-screenshots             the website documentation's captures
 //   --skip-build                      reuse the last Debug build
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { decodePNG } from '../../../../packages/lib/png.mjs';
 import { renderPosters } from './poster.mjs';
-import { fixtureImages, posters, screens } from './scenes.mjs';
+import { docs, fixtureImages, posters, screens } from './scenes.mjs';
 import { build, capture, MOBILE, prepare, reset } from './simulator.mjs';
 
 const { values: opts, positionals } = parseArgs({
@@ -23,9 +24,10 @@ const { values: opts, positionals } = parseArgs({
   },
 });
 const mode = positionals[0] ?? 'screens';
-if (!['screens', 'posters'].includes(mode)) throw new Error(`Unknown mode "${mode}": screens or posters`);
+const sets = { screens, posters, docs };
+if (!sets[mode]) throw new Error(`Unknown mode "${mode}": screens, posters or docs`);
 
-const all = mode === 'posters' ? posters : screens;
+const all = sets[mode];
 const only = opts.only?.flatMap((s) => s.split(','));
 const scenes = only ? all.filter((s) => only.includes(s.id)) : all;
 const unknown = only?.filter((id) => !all.some((s) => s.id === id)) ?? [];
@@ -41,9 +43,10 @@ if (!opts['skip-build']) {
 }
 const device = await prepare();
 
-// The testing set captures every scene both ways up; a poster is portrait. A
-// poster with `faces` is one capture per face, each its own launch.
-const orientations = mode === 'posters' ? ['portrait'] : ['portrait', 'landscape'];
+// The testing set captures every scene both ways up; a poster or a docs page
+// is portrait. A poster with `faces` is one capture per face, each its own
+// launch.
+const orientations = mode === 'screens' ? ['portrait', 'landscape'] : ['portrait'];
 const jobs = scenes.flatMap((scene) => (scene.faces ?? [null]).flatMap((face) =>
   orientations.map((orientation) => ({ scene, face, orientation }))));
 
@@ -52,7 +55,9 @@ for (const [i, { scene, face, orientation }] of jobs.entries()) {
   const landscape = orientation === 'landscape';
   const shot = face ?? scene;
   const id = `${scene.id}${face ? `-${face.id}` : ''}${landscape ? '-landscape' : ''}`;
-  const name = mode === 'posters' ? `${id}-capture` : `${String(all.indexOf(scene) + 1).padStart(2, '0')}-${id}`;
+  const name = mode === 'posters' ? `${id}-capture`
+    : mode === 'docs' ? id
+    : `${String(all.indexOf(scene) + 1).padStart(2, '0')}-${id}`;
   const fixtureFile = path.join(runDir, 'fixtures', `${id}.json`);
   await writeFile(fixtureFile, JSON.stringify(
     { images: fixtureImages, ...shot.fixture, ...(landscape && { orientation }) }, null, 2));
@@ -61,8 +66,9 @@ for (const [i, { scene, face, orientation }] of jobs.entries()) {
   await capture(device, {
     fixtureFile, out, landscape,
     args: shot.args, contentSize: shot.contentSize,
-    // Posters want the screen's own rounded corners to cast a shadow from.
-    mask: mode === 'posters' ? 'alpha' : 'ignored',
+    // Posters want the screen's own rounded corners to cast a shadow from,
+    // and the docs show the same phone shape.
+    mask: mode === 'screens' ? 'ignored' : 'alpha',
   });
   console.log('ok');
   captures.push({ scene, orientation, file: out, name });
@@ -72,6 +78,8 @@ await reset(device);
 if (mode === 'screens') {
   await writeFile(path.join(runDir, 'index.html'), contactSheet(captures));
   console.log(`\n${captures.length} screenshots in ${runDir}\nContact sheet: ${path.join(runDir, 'index.html')}`);
+} else if (mode === 'docs') {
+  console.log(`\n${captures.length} captures in ${runDir}`);
 } else {
   const groups = [...Map.groupBy(captures, (c) => c.scene)];
   const rendered = await renderPosters(groups.map(([scene, shots]) => ({ poster: scene, captures: shots.map((s) => s.file) })));

@@ -274,6 +274,33 @@ h3 {
 .page-heading .intro {
   max-width: 650px;
 }
+.doc-switch {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-bottom: 3rem;
+  padding: 0.3125rem;
+  background: #10140c;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.doc-switch a {
+  min-width: 7.5rem;
+  padding: 0.625rem 1.5rem;
+  font-size: 17px;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+  color: var(--muted);
+  border-radius: 7px;
+}
+.doc-switch a:hover {
+  color: #f3f5ed;
+  background: #1c2416;
+}
+.doc-switch a[aria-current="page"] {
+  color: #000;
+  background: var(--primary);
+}
 .reading-layout {
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
@@ -497,6 +524,13 @@ kbd {
   }
   .page-heading {
     padding: 2.5rem 0 2rem;
+  }
+  .doc-switch {
+    display: flex;
+    margin-bottom: 0.5rem;
+  }
+  .doc-switch a {
+    flex: 1;
   }
   .reading-layout {
     grid-template-columns: 1fr;

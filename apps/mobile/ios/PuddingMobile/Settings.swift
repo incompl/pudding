@@ -25,6 +25,18 @@ struct SettingsView: View {
                 Text("Appearance")
                     .foregroundStyle(Palette.muted)
             }
+            // App Review wants the privacy policy reachable inside the app
+            // (guideline 5.1.1(i)), not only on the App Store page.
+            Section {
+                Group {
+                    linkRow("Documentation", "https://puddingisgood.com/documentation/iphone/")
+                    linkRow("Privacy Policy", "https://puddingisgood.com/privacy/")
+                }
+                .listRowBackground(Palette.raised)
+            } header: {
+                Text("About")
+                    .foregroundStyle(Palette.muted)
+            }
         }
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) { header }
@@ -52,6 +64,20 @@ struct SettingsView: View {
         .padding(.bottom, 4)
         // Opaque so the form doesn't show through when it scrolls under.
         .background(Palette.panel)
+    }
+
+    /// Opens in Safari; the arrow says it leaves the app.
+    private func linkRow(_ title: String, _ url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            HStack {
+                Text(title)
+                    .foregroundStyle(Palette.fg)
+                Spacer()
+                Image(systemName: "arrow.up.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.muted)
+            }
+        }
     }
 
     /// A menu of one mode's themes. Toggles rather than a Picker so choosing

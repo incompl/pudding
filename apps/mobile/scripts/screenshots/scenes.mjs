@@ -205,4 +205,15 @@ export const posters = [
   },
 ];
 
+// The website's iPhone documentation (apps/website/src/content/
+// documentation-iphone.md): the posters' stations and player throughout, so
+// every page shows one list. Stations, Add Station and Now Playing are the
+// posters' own fixtures.
+export const docs = [
+  { id: 'stations', fixture: posters[1].fixture },
+  { id: 'add-station', fixture: posters[2].fixture },
+  { id: 'now-playing', fixture: HERO_NOW_PLAYING },
+  { id: 'settings', fixture: { stations: POSTER_STATIONS, player: playing(0, 'The Deep Sweetness', 'Fictional People'), screen: 'settings' } },
+];
+
 export const fixtureImages = images;

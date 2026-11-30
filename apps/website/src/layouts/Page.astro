@@ -42,7 +42,7 @@ const currentPath = Astro.url.pathname.replace(/\/?$/, '/');
           </a>
           <nav class="main-nav" aria-label="Main navigation">
             {navigation.map(({ label, path }) => (
-              <a href={`${base}${path}`} aria-current={currentPath === `${base}${path}` ? 'page' : undefined}>{label}</a>
+              <a href={`${base}${path}`} aria-current={currentPath.startsWith(`${base}${path}`) ? 'page' : undefined}>{label}</a>
             ))}
             <a href="https://github.com/incompl/pudding" target="_blank" rel="noopener noreferrer">GitHub <span aria-hidden="true">↗</span></a>
           </nav>

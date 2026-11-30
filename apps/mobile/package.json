@@ -6,7 +6,8 @@
   "scripts": {
     "sim": "scripts/sim.sh",
     "screenshots": "node scripts/screenshots/run.mjs screens",
-    "posters": "node scripts/screenshots/run.mjs posters"
+    "posters": "node scripts/screenshots/run.mjs posters",
+    "docs-screenshots": "node scripts/screenshots/run.mjs docs"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0"

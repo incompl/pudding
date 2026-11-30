@@ -1,0 +1,7 @@
+---
+import Docs from '../../layouts/Docs.astro';
+import { Content as Documentation, getHeadings } from '../../content/documentation-iphone.md';
+---
+<Docs platform="iphone" headings={getHeadings()} description="Get started with Pudding for iPhone: playing internet radio, Now Playing, and adding and editing stations.">
+  <Documentation />
+</Docs>
