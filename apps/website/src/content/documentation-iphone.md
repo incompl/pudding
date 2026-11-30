@@ -13,7 +13,7 @@ There are some default stations that I like (included with permission from the b
 
 Tap a station to play it and show it in _Now Playing_.
 
-Tap _Settings_ to change the theme and access useful links.
+Tap _Settings_ to change the theme, copy or paste your stations, and access useful links.
 
 Tap _Edit_ to add, edit, delete, or reorder stations. Tap a row to edit it, tap the red minus to delete, and drag to reorder. The search box becomes an _Add Station_ button in edit mode.
 
@@ -56,6 +56,12 @@ If the track metadata is so long that it's truncated, tap it to display the full
 When _Match System_ is off, you can use either a _Light Theme_ or a _Dark Theme_. Tap either menu to choose a theme.
 
 When _Match System_ is on, Pudding will use both your selected _Dark Theme_ and your selected _Light Theme_ depending on if your iPhone is currently in Light Mode or Dark Mode.
+
+### Import / Export
+
+Tap _Copy M3U Playlist_ to copy your station list to the clipboard as an M3U playlist (an open format that works in other players such as Pudding Desktop).
+
+Tap _Paste M3U Playlist_ to read an M3U playlist from the clipboard. _Replace Station List_ swaps your current list for the pasted one; _Add New Stations_ keeps your list and adds only the stations you don't already have. Only http and https streams are imported.
 
 ### About
 

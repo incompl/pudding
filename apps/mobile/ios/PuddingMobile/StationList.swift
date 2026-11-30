@@ -296,7 +296,7 @@ struct StationList: View {
                 keyboardUp = false
             }
             .tint(Palette.accent)
-            .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showSettings) { SettingsView(store: store) }
             .sheet(isPresented: $showAdd) {
                 StationForm { station in
                     let id = store.add(station)
@@ -663,6 +663,37 @@ final class StationStore {
     func delete(_ id: Row.ID) {
         rows.removeAll { $0.id == id }
         save()
+    }
+
+    /// Import's Replace: the pasted list, each station once, becomes the list.
+    /// What's playing keeps playing, as it does when its row is deleted.
+    func replace(with stations: [Station]) {
+        rows = Self.distinct(stations).map { Row(station: $0) }
+        save()
+    }
+
+    /// Import's Add: appends the stations the list doesn't already have.
+    func add(contentsOf stations: [Station]) {
+        rows += newStations(stations).map { Row(station: $0) }
+        save()
+    }
+
+    /// What Add would append: those not already in the list, each once.
+    func newStations(_ stations: [Station]) -> [Station] {
+        Self.distinct(stations, excluding: rows.map(\.station))
+    }
+
+    /// `stations` with repeats dropped, keeping the first, and without any
+    /// already in `known`. Stations are known by name and URL, as the player
+    /// knows them, so two rows can't both be the one playing.
+    static func distinct(_ stations: [Station], excluding known: [Station] = []) -> [Station] {
+        var seen = known
+        var out: [Station] = []
+        for s in stations where !seen.contains(where: { $0.isSame(as: s) }) {
+            seen.append(s)
+            out.append(s)
+        }
+        return out
     }
 
     func move(from source: IndexSet, to destination: Int) {

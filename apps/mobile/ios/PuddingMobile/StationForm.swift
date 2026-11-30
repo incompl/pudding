@@ -49,14 +49,7 @@ struct StationForm: View {
         Self.webURL(url).flatMap(URL.init(string:))?.scheme?.lowercased() == "http"
     }
 
-    /// The trimmed text when it's an http(s) URL with a host, else nil.
-    private static func webURL(_ text: String) -> String? {
-        let s = text.trimmingCharacters(in: .whitespaces)
-        guard let u = URL(string: s), let scheme = u.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", u.host() != nil
-        else { return nil }
-        return s
-    }
+    private static func webURL(_ text: String) -> String? { Stations.webURL(text) }
 
     var body: some View {
         Form {

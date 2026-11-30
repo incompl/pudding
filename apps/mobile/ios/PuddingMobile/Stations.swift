@@ -56,8 +56,11 @@ enum Stations {
         return parseM3U(text)
     }
 
-    /// Extended M3U: each non-comment line is a stream URL, optionally preceded
-    /// by `#EXTINF:-1 tvg-logo="…",Name`.
+    /// Extended M3U, read the way desktop's parse_m3u_stream_list reads it:
+    /// each URL line is a station, optionally preceded by
+    /// `#EXTINF:-1 tvg-logo="…",Name`. A line that isn't a URL or a comment
+    /// drops the pending name. Only http(s) streams are kept (all this app
+    /// plays), and only http(s) art (desktop's can be a file:// on that Mac).
     static func parseM3U(_ text: String) -> [Station] {
         var stations: [Station] = []
         var name: String?
@@ -66,13 +69,60 @@ enum Stations {
             let line = raw.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#EXTINF:") {
                 (name, image) = parseExtinf(String(line.dropFirst("#EXTINF:".count)))
-            } else if !line.isEmpty && !line.hasPrefix("#") {
-                stations.append(Station(name: name ?? line, url: line, image: image))
+            } else if line.isEmpty || line.hasPrefix("#") {
+                continue
+            } else if line.contains("://") {
+                if let url = webURL(line) {
+                    stations.append(Station(
+                        name: name ?? fallbackName(url),
+                        url: url,
+                        image: image.flatMap(webURL)))
+                }
+                name = nil
+                image = nil
+            } else {
                 name = nil
                 image = nil
             }
         }
         return stations
+    }
+
+    /// The list as an extended M3U, in the shape desktop writes its
+    /// streams.m3u8 (see extinf_line in src-tauri/src/lib.rs).
+    static func exportM3U(_ stations: [Station]) -> String {
+        var out = "#EXTM3U\n"
+        for s in stations {
+            // Desktop takes the name from after the first comma, quoted or
+            // not, so a comma (or quote) in the art URL is percent-encoded.
+            let art = s.image.map {
+                " tvg-logo=\"" + $0
+                    .replacingOccurrences(of: "\"", with: "%22")
+                    .replacingOccurrences(of: ",", with: "%2C") + "\""
+            } ?? ""
+            let name = s.name.split(whereSeparator: \.isNewline).joined(separator: " ")
+            out += "#EXTINF:-1\(art),\(name)\n\(s.url)\n"
+        }
+        return out
+    }
+
+    /// An unnamed stream's name: everything between `://` and the path,
+    /// port included, so it matches desktop's m3u_fallback_name (and two
+    /// ports on one host get different names).
+    static func fallbackName(_ url: String) -> String {
+        guard let r = url.range(of: "://") else { return url }
+        let rest = url[r.upperBound...]
+        let authority = rest.prefix { !"/?#".contains($0) }
+        return authority.isEmpty ? url : String(authority)
+    }
+
+    /// The trimmed text when it's an http(s) URL with a host, else nil.
+    static func webURL(_ text: String) -> String? {
+        let s = text.trimmingCharacters(in: .whitespaces)
+        guard let u = URL(string: s), let scheme = u.scheme?.lowercased(),
+              scheme == "https" || scheme == "http", u.host() != nil
+        else { return nil }
+        return s
     }
 
     /// `-1 tvg-logo="…",Name` → (Name, logo). The name follows the first comma

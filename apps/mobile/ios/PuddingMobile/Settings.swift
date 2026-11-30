@@ -7,6 +7,16 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var showing
     private var theme = Theme.shared
+    let store: StationStore
+    /// Shows "Copied" on the copy row for a moment.
+    @State private var copied = false
+    /// Stations read from the clipboard, awaiting Replace or Add.
+    @State private var pasted: [Station]?
+    @State private var nothingToPaste = false
+
+    init(store: StationStore) {
+        self.store = store
+    }
 
     var body: some View {
         Form {
@@ -23,6 +33,29 @@ struct SettingsView: View {
                 .listRowBackground(Palette.raised)
             } header: {
                 Text("Appearance")
+                    .foregroundStyle(Palette.muted)
+            }
+            Section {
+                Group {
+                    Button(action: copyStations) {
+                        HStack {
+                            Text("Copy M3U Playlist")
+                                .foregroundStyle(Palette.fg)
+                            Spacer()
+                            if copied {
+                                Text("Copied")
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        }
+                    }
+                    Button(action: pasteStations) {
+                        Text("Paste M3U Playlist")
+                            .foregroundStyle(Palette.fg)
+                    }
+                }
+                .listRowBackground(Palette.raised)
+            } header: {
+                Text("Import / Export")
                     .foregroundStyle(Palette.muted)
             }
             // App Review wants the privacy policy reachable inside the app
@@ -42,8 +75,63 @@ struct SettingsView: View {
         .safeAreaInset(edge: .top, spacing: 0) { header }
         .background(Palette.panel)
         .tint(Palette.accent)
-        .presentationDetents([.medium])
+        // Full height: with Stations added, it no longer fits at .medium.
+        .presentationDetents([.large])
         .presentationBackground(Palette.panel)
+        .confirmationDialog(
+            pastedTitle,
+            isPresented: Binding(get: { pasted != nil }, set: { if !$0 { pasted = nil } }),
+            titleVisibility: .visible,
+            presenting: pasted
+        ) { stations in
+            Button("Replace Station List", role: .destructive) {
+                store.replace(with: stations)
+            }
+            let fresh = store.newStations(stations).count
+            if fresh > 0 {
+                Button(fresh == stations.count ? "Add to Station List" : "Add \(count(fresh, "New Station"))") {
+                    store.add(contentsOf: stations)
+                }
+            }
+        }
+        .alert("No Stations Found", isPresented: $nothingToPaste) {
+        } message: {
+            Text("Copy an M3U playlist of stream URLs, then try again.")
+        }
+    }
+
+    private var pastedTitle: String {
+        guard let pasted else { return "" }
+        return "Paste \(count(pasted.count, "Station"))"
+    }
+
+    private func count(_ n: Int, _ noun: String) -> String {
+        "\(n) \(noun)\(n == 1 ? "" : "s")"
+    }
+
+    private func copyStations() {
+        UIPasteboard.general.string = Stations.exportM3U(store.rows.map(\.station))
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            copied = false
+        }
+    }
+
+    /// Reading the clipboard asks permission (iOS's paste prompt) each time.
+    /// `hasStrings` doesn't, so a nil read after it means the user said
+    /// Don't Allow: that gets no "No Stations Found", since they know why.
+    /// Repeats are dropped here so the dialog's counts match what Replace
+    /// and Add will do.
+    private func pasteStations() {
+        let board = UIPasteboard.general
+        let hasText = board.hasStrings
+        guard let text = board.string else {
+            if !hasText { nothingToPaste = true }
+            return
+        }
+        let stations = StationStore.distinct(Stations.parseM3U(text))
+        if stations.isEmpty { nothingToPaste = true } else { pasted = stations }
     }
 
     /// Fixed sizes, like UIKit's navigation bar (see StationList's header).
