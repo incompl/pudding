@@ -49,7 +49,7 @@ If the track metadata is so long that it's truncated, tap it to display the full
 
 ## Settings
 
-![The Settings sheet over the station list: Appearance with Match System off, Dark Theme set to Pistachio and Light Theme to Apple, and About with links to the Documentation and Privacy Policy](../assets/iphone-settings.png)
+![The Settings sheet: Appearance with Match System off, Dark Theme set to Pistachio and Light Theme to Apple, Import / Export with Copy and Paste M3U Playlist, and About with links to the Documentation and Privacy Policy](../assets/iphone-settings.png)
 
 ### Appearance
 
