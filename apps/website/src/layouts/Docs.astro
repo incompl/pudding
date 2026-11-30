@@ -2,10 +2,11 @@
 import Page from './Page.astro';
 
 // One documentation page per app, with a switch between them under the
-// heading. The Mac page keeps /documentation/ itself: that URL is already
-// submitted to the App Store.
+// heading. The URLs predate the Desktop/Mobile names and stay put: the
+// Desktop page's /documentation/ is submitted to the App Store, and the
+// Mobile app's Settings links to /documentation/iphone/.
 interface Props {
-  platform: 'mac' | 'iphone';
+  platform: 'desktop' | 'mobile';
   description: string;
   headings: { depth: number; slug: string; text: string }[];
 }
@@ -13,13 +14,13 @@ interface Props {
 const { platform, description, headings } = Astro.props;
 const base = import.meta.env.BASE_URL;
 const platforms = [
-  { id: 'mac', label: 'Mac', path: 'documentation/' },
-  { id: 'iphone', label: 'iPhone', path: 'documentation/iphone/' },
+  { id: 'desktop', label: 'Desktop', path: 'documentation/' },
+  { id: 'mobile', label: 'Mobile', path: 'documentation/iphone/' },
 ];
 const current = platforms.find(({ id }) => id === platform)!;
 const contents = headings.filter(({ depth }) => depth === 2);
 ---
-<Page title={`Documentation for ${current.label} — Pudding`} description={description}>
+<Page title={`${current.label} documentation — Pudding`} description={description}>
   <header class="page-heading"><h1>Documentation</h1>
     <nav class="doc-switch" aria-label="App">
       {platforms.map(({ id, label, path }) => (

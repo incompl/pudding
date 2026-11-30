@@ -1,6 +1,6 @@
-## What is Pudding?
+## What is Pudding Desktop?
 
-Pudding is a macOS music player. It plays local files and can connect to internet radio stations. It is not a streaming service or a store. You bring your own music collection and stream URLs.
+Pudding Desktop (or just "Pudding") is a macOS music player. It plays local files and can connect to internet radio stations. It is not a streaming service or a store. You bring your own music collection and stream URLs.
 
 It's simple, powerful, and fast even with large collections (tested with up to 500,000 tracks).
 

@@ -2,7 +2,7 @@
 
 Pudding Mobile (or just "Pudding") is an iPhone app for playing internet radio. There are some default stations but the whole point is that you add your own stream URLs.
 
-If you want to browse a big directory of radio stations, this isn't the app for you. If you already know the stations you like and want a minimal interface for playing them, try it out.
+If you want to browse an existing directory of radio stations, this isn't the app for you. If you already know the stations you like and want a minimal interface for playing them, try it out.
 
 ## Station List
 
