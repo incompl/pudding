@@ -48,9 +48,8 @@ audio: every station is streamed live, straight from its provider.
 4. Quit and relaunch Pudding. Changes to the list are kept on the device.
 
 Some stations only stream over plain HTTP, so App Transport Security allows
-arbitrary loads. Pudding always tries the HTTPS form of an HTTP address first,
-and falls back to HTTP only if the server doesn’t support HTTPS. When a user
-enters an `http://` URL, the Add Station form says that it isn’t secure.
+arbitrary loads. When a user enters an `http://` URL, the Add Station form says
+that it isn’t secure.
 
 ### Test appearance settings
 

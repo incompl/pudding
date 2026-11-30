@@ -46,12 +46,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     private static let idleTimeout: TimeInterval = 10
 
     private let url: URL
-    /// The https form of an http `url` (see HTTPS), tried first.
-    /// `upgrading` until it answers; set to nil if it doesn't, and `url` is
-    /// used from then on.
-    private var secure: URL?
-    private var upgrading: Bool
-    private var upgradeTimeout: DispatchWorkItem?
     /// Every field below is touched only on this queue: AVPlayer's loader calls
     /// and the connection's delegate calls both run on it.
     private let queue = DispatchQueue(label: "pudding.stream")
@@ -79,8 +73,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
 
     init(url: URL) {
         self.url = url
-        secure = HTTPS.upgrade(url)
-        upgrading = secure != nil
     }
 
     /// True for a stream AVPlayer should be fed through a StreamLoader; false
@@ -119,7 +111,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
             self.cancelled = true
             self.onTitle = nil
             self.onFailure = nil
-            self.upgradeTimeout?.cancel()
             // The session holds its delegate strongly until invalidated.
             self.session?.invalidateAndCancel()
             self.session = nil
@@ -138,8 +129,8 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         attempt += 1
         received = 0
         Log.stream.info(
-            "connect #\(self.attempt) \((self.secure ?? self.url).absoluteString, privacy: .public) outage=\(self.outageDescription, privacy: .public)")
-        var request = URLRequest(url: secure ?? url)
+            "connect #\(self.attempt) \(self.url.absoluteString, privacy: .public) outage=\(self.outageDescription, privacy: .public)")
+        var request = URLRequest(url: url)
         request.setValue("1", forHTTPHeaderField: "Icy-MetaData")
         let delegateQueue = OperationQueue()
         delegateQueue.underlyingQueue = queue
@@ -149,29 +140,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
             configuration: configuration, delegate: self, delegateQueue: delegateQueue)
         self.session = session
         session.dataTask(with: request).resume()
-        if upgrading {
-            // Not the request's own timeout: that one also applies between
-            // chunks for the life of the stream.
-            let timeout = DispatchWorkItem { [weak self] in
-                guard let self, self.session === session, self.upgrading else { return }
-                self.fallBack()
-            }
-            upgradeTimeout = timeout
-            queue.asyncAfter(deadline: .now() + HTTPS.timeout, execute: timeout)
-        }
-    }
-
-    /// The https attempt failed: connect again over plain http. Not counted
-    /// as a dropped connection.
-    private func fallBack() {
-        Log.stream.info("https failed, falling back to http")
-        upgradeTimeout?.cancel()
-        upgradeTimeout = nil
-        upgrading = false
-        secure = nil
-        let old = session
-        connect()
-        old?.invalidateAndCancel()
     }
 
     // MARK: AVAssetResourceLoaderDelegate (on `queue`)
@@ -253,21 +221,10 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         let status = (response as? HTTPURLResponse)?.statusCode ?? -1
         Log.stream.info(
             "response #\(self.attempt) status=\(status) type=\(response.mimeType ?? "-", privacy: .public)")
-        // A connection already replaced (by the http fallback) whose answer
-        // was queued before it was cancelled.
+        // An answer queued before the stream was cancelled.
         guard session === self.session, !cancelled else {
             completionHandler(.cancel)
             return
-        }
-        if upgrading {
-            guard HTTPS.accepts(response) else {
-                completionHandler(.cancel)
-                fallBack()
-                return
-            }
-            upgrading = false
-            upgradeTimeout?.cancel()
-            upgradeTimeout = nil
         }
         let http = response as? HTTPURLResponse
         if let status = http?.statusCode, !(200..<300).contains(status) {
@@ -320,10 +277,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         Log.stream.info(
             "complete #\(self.attempt) after \(self.received) bytes: \(ns.map { "\($0.domain) \($0.code) \($0.localizedDescription)" } ?? "no error", privacy: .public) current=\(session === self.session) cancelled=\(self.cancelled) failed=\(self.error != nil)")
         guard session === self.session, !cancelled, self.error == nil else { return }
-        if upgrading {
-            fallBack()
-            return
-        }
         self.session = nil
         // A live stream never ends on its own: the connection dropped. Fetch it
         // again and carry on where the audio left off; MP3 and AAC decoders

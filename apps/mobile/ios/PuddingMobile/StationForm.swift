@@ -84,7 +84,7 @@ struct StationForm: View {
                     HStack(alignment: .center, spacing: 10) {
                         Image(systemName: "exclamationmark.circle")
                             .font(.system(size: warningIconSize))
-                        Text("This URL isn't secure. Pudding tries https first and uses http only if the station doesn't support it.")
+                        Text("This URL isn't secure. Use https if the station supports it.")
                             .font(.footnote)
                     }
                     .foregroundStyle(Palette.muted)

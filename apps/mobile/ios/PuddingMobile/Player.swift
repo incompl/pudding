@@ -466,8 +466,7 @@ enum StreamURL {
         for _ in 0..<maxHops {
             let ext = url.pathExtension.lowercased()
             guard ["pls", "m3u", "m3u8"].contains(ext) else { return url }
-            let (data, answered) = try await HTTPS.data(from: url)
-            url = answered
+            let data = try await Fetch.data(from: url)
             let body = String(decoding: data.prefix(64 * 1024), as: UTF8.self)
             // Real HLS: AVPlayer plays it directly.
             if body.contains("#EXT-X-") { return url }

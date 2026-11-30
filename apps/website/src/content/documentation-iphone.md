@@ -73,8 +73,6 @@ Tap these links to open Pudding's Documentation or Privacy Policy.
 
 Ogg streams are not supported currently. If you have stations you want to listen to that need it, let me know and I'll look at adding it if there's enough interest.
 
-Plain `http` URLs are accepted with a warning, but Pudding attempts these URLs as `https` first and only falls back to `http` if that fails.
-
 ### Metadata
 
 Pudding supports ICY metadata (`StreamTitle`), the standard way SHOUTcast and Icecast stations send the current song.

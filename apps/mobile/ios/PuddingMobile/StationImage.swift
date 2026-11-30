@@ -88,7 +88,7 @@ enum ImageCache {
         let saved = await Task.detached { Disk.read(file) }.value
         if let saved, saved.fresh, let image = await decode(saved.data) { return image }
 
-        if let (data, _) = try? await HTTPS.data(from: source),
+        if let data = try? await Fetch.data(from: source),
            let image = await decode(data) {
             Task.detached { Disk.write(data, to: file) }
             return image
