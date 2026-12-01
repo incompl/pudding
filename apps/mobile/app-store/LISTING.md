@@ -53,7 +53,7 @@ FEATURES
 • MP3, AAC, and HLS streams, plus .pls and .m3u links
 • Live song and artist from ICY metadata, the standard SHOUTcast and Icecast stations use
 • AirPlay and lock screen, with station art and the current song
-• Press and hold the song to copy it or ask Siri about it
+• Press and hold the song to copy it or ask Siri about it on supported devices
 • Light and dark themes in several flavors
 • A few default stations to start with, included with the broadcasters' permission, which you can delete like any other
 

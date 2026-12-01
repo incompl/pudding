@@ -433,6 +433,10 @@ private struct StreamMeta: View {
         .padding(.top, inline && shown != nil ? nameToSong : 0)
         // Long-press for Copy: song and artist together, as plain text, rather
         // than textSelection's one Text at a time (and rich text at that).
+        // The menu also shows "Ask Siri" below Copy, which this code doesn't
+        // add: Siri AI (the iOS 27 generation, Sept 2026) puts itself in
+        // system-wide context menus to ask about on-screen text, on
+        // Siri-AI-capable devices only. The App Store listing mentions it.
         .contextMenu {
             if let shown {
                 Button("Copy", systemImage: "doc.on.doc") {

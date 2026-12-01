@@ -43,7 +43,7 @@ The back button takes you back to the _Station List_. You can also use swipe ges
 
 The AirPlay button activates your iPhone's built-in ability to stream audio to other devices. When you do this, the station name, image, and now playing metadata may be shown on the other device if supported.
 
-Press and hold on the track metadata to access a context menu. You can copy the text or ask Siri about it, eg "What album is this from?"
+Press and hold on the track metadata to access a context menu. You can copy the text or ask Siri about it on supported devices, eg "What album is this from?"
 
 If the track metadata is so long that it's truncated, tap it to display the full text.
 
