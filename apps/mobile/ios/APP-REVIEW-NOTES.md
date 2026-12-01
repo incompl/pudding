@@ -57,6 +57,22 @@ that it isn’t secure.
 2. Turn **Match System** off or on, and choose an accent color for the dark and
    light themes. The change applies right away and is kept across launches.
 
+### Test importing and exporting stations
+
+The station list can be copied out and pasted in as an M3U playlist, an open
+text format that other radio players also read. Both actions use the clipboard
+and run only when the user taps them; Pudding never reads the clipboard on its
+own.
+
+1. In **Settings**, tap **Copy M3U Playlist**. The row shows **Copied**, and
+   the clipboard now holds the station list as plain text.
+2. Tap **Paste M3U Playlist**, and allow the iOS paste prompt. Pudding asks
+   whether to **Replace Station List** or add the stations the list doesn’t
+   already have. Right after a copy, every station is already in the list, so
+   only Replace is offered.
+3. With text on the clipboard that isn’t an M3U playlist, Paste shows **No
+   Stations Found**.
+
 ### Privacy and support
 
 Pudding collects no data and contains no telemetry or automatic crash reporting.
@@ -65,6 +81,7 @@ to play the stations the user chooses and to load their artwork, which is
 cached on the device.
 
 - **Settings > Privacy Policy:** https://puddingisgood.com/privacy/
+- **Settings > Documentation:** https://puddingisgood.com/documentation/iphone/
 - Support: https://puddingisgood.com/support/
 - Support email: pudding@incompl.com
 

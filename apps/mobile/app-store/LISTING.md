@@ -29,7 +29,7 @@ A minimal radio player for the stations you already love. Paste a stream URL, gi
 
 ## Keywords (100 max, comma separated, no spaces)
 
-icecast,shoutcast,stream,m3u,pls,hls,aac,mp3,airplay,fm,live,station,radio
+icecast,shoutcast,stream,m3u,pls,hls,aac,mp3,airplay,fm,live,station
 
 ## Copyright
 
