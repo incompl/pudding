@@ -403,19 +403,43 @@ extension Player {
         stream = nil
     }
 
-    /// "Artist - Song" by convention; split on the first separator, keeping the
-    /// whole string as the song when there's none. Same rule as desktop.
     private func streamTitle(_ raw: String) {
         guard state.status == .playing || state.status == .loading else { return }
-        let title = StreamText.clean(raw)
-        if let sep = title.range(of: " - "), sep.lowerBound > title.startIndex {
-            let artist = title[..<sep.lowerBound].trimmingCharacters(in: .whitespaces)
-            let song = title[sep.upperBound...].trimmingCharacters(in: .whitespaces)
-            state.artist = artist
-            state.song = song.isEmpty ? title : song
-        } else {
-            state.artist = nil
-            state.song = title.isEmpty ? nil : title
+        (state.artist, state.song) = StreamText.split(StreamText.clean(raw))
+    }
+}
+
+/// What Now Playing shows under the station name: the song and artist, or
+/// what it's waiting on, or why it stopped.
+struct SongText: Equatable {
+    var song: String
+    var artist: String?
+    var isError: Bool
+
+    /// "Song - Artist", or just the song (or error) when there's no artist.
+    var copyText: String {
+        guard let artist, !isError else { return song }
+        return "\(song) - \(artist)"
+    }
+}
+
+extension Player.State {
+    var songText: SongText? {
+        switch status {
+        case .loading where !hasPlayed && song != nil:
+            // Resuming after a pause: the kept song stays put, rather than
+            // giving way to "Connecting…" and coming back. It changes only if
+            // the stream turns out to be on a different song by now.
+            song.map { .init(song: $0, artist: artist, isError: false) }
+        case .loading:
+            .init(song: waitingLabel, artist: nil, isError: false)
+        case .error:
+            .init(song: error ?? "Couldn't play this station", artist: nil, isError: true)
+        case .playing:
+            song.map { .init(song: $0, artist: artist, isError: false) }
+        case .stopped:
+            // The last song, kept through a pause.
+            song.map { .init(song: $0, artist: artist, isError: false) }
         }
     }
 }
@@ -447,6 +471,17 @@ enum StreamText {
             s = String(s.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return s
+    }
+
+    /// "Artist - Song" by convention; split on the first separator, keeping the
+    /// whole string as the song when there's none. Same rule as desktop.
+    static func split(_ title: String) -> (artist: String?, song: String?) {
+        guard let sep = title.range(of: " - "), sep.lowerBound > title.startIndex else {
+            return (nil, title.isEmpty ? nil : title)
+        }
+        let artist = title[..<sep.lowerBound].trimmingCharacters(in: .whitespaces)
+        let song = title[sep.upperBound...].trimmingCharacters(in: .whitespaces)
+        return (artist, song.isEmpty ? title : song)
     }
 }
 

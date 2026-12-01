@@ -235,24 +235,7 @@ struct NowPlaying: View {
         .accessibilityLabel(isOn ? "Pause" : "Play")
     }
 
-    private var meta: StreamMeta.Content? {
-        switch player.status {
-        case .loading where !player.hasPlayed && player.song != nil:
-            // Resuming after a pause: the kept song stays put, rather than
-            // giving way to "Connecting…" and coming back. It changes only if
-            // the stream turns out to be on a different song by now.
-            player.song.map { .init(song: $0, artist: player.artist, isError: false) }
-        case .loading:
-            .init(song: player.waitingLabel, artist: nil, isError: false)
-        case .error:
-            .init(song: player.error ?? "Couldn't play this station", artist: nil, isError: true)
-        case .playing:
-            player.song.map { .init(song: $0, artist: player.artist, isError: false) }
-        case .stopped:
-            // The last song, kept through a pause.
-            player.song.map { .init(song: $0, artist: player.artist, isError: false) }
-        }
-    }
+    private var meta: StreamMeta.Content? { player.songText }
 }
 
 /// The system AirPlay button: it draws the icon, opens the route sheet, and
@@ -329,17 +312,7 @@ private let nameToSong: CGFloat = 3
 private let songToArtist: CGFloat = 3
 
 private struct StreamMeta: View {
-    struct Content: Equatable {
-        var song: String
-        var artist: String?
-        var isError: Bool
-
-        /// "Song - Artist", or just the song (or error) when there's no artist.
-        var copyText: String {
-            guard let artist, !isError else { return song }
-            return "\(song) - \(artist)"
-        }
-    }
+    typealias Content = SongText
 
     let meta: Content?
     /// Called with the song when a truncated title is tapped, to open it in

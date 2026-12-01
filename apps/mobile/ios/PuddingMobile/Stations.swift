@@ -18,38 +18,39 @@ struct Station: Codable, Equatable {
 /// fresh install seeds it from packages/lib/default-streams.m3u8, which the
 /// "Bundle default stations" phase copies into the app.
 enum Stations {
-    private static let key = "stations"
+    static let key = "stations"
     /// Where undecodable data is kept (see `load`).
-    private static let unreadableKey = "stations.unreadable"
+    static let unreadableKey = "stations.unreadable"
 
-    static func load() -> [Station] {
+    /// `storage` is for tests, which keep away from the simulator's settings.
+    static func load(from storage: UserDefaults = .standard) -> [Station] {
         #if DEBUG
         if let fixture = Fixture.current { return fixture.stations }
         #endif
-        if let data = UserDefaults.standard.data(forKey: key) {
+        if let data = storage.data(forKey: key) {
             if let stations = try? JSONDecoder().decode([Station].self, from: data) {
                 return stations
             }
             // Undecodable data (e.g. a future schema) is copied aside before
             // the first save replaces it, so a later build can still migrate it.
-            UserDefaults.standard.set(data, forKey: unreadableKey)
-            return defaults()
+            storage.set(data, forKey: unreadableKey)
+            return bundled()
         }
-        let seeded = defaults()
-        save(seeded)
+        let seeded = bundled()
+        save(seeded, to: storage)
         return seeded
     }
 
-    static func save(_ stations: [Station]) {
+    static func save(_ stations: [Station], to storage: UserDefaults = .standard) {
         #if DEBUG
         if Fixture.current != nil { return }
         #endif
         if let data = try? JSONEncoder().encode(stations) {
-            UserDefaults.standard.set(data, forKey: key)
+            storage.set(data, forKey: key)
         }
     }
 
-    private static func defaults() -> [Station] {
+    static func bundled() -> [Station] {
         guard let url = Bundle.main.url(forResource: "default-streams", withExtension: "m3u8"),
               let text = try? String(contentsOf: url, encoding: .utf8)
         else { return [] }

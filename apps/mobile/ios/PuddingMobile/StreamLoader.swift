@@ -26,21 +26,6 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     /// What AVPlayer is told the stream's length is: about two years at 128
     /// kbps. It never gets near the end.
     private static let length: Int64 = 1 << 40
-    /// Recent audio kept for rereads: about four minutes at 128 kbps.
-    private static let window = 4 << 20
-    /// Before playing, AVPlayer reads far ahead looking for a tag at the end of
-    /// the "file" (it tried 4 GB in), and waits on that read for about 9
-    /// seconds if it isn't answered. A read this far past the live edge gets
-    /// one block of zeros straight away: there's nothing there.
-    private static let probe: Int64 = 64 << 20
-    private static let probeReply = 64 << 10
-    /// Reconnect policy, the same as desktop's (audio.rs): a quick first retry,
-    /// doubling to a small cap, and a bounded outage before giving up. The
-    /// budget is time since the drop, not attempts: with no network every
-    /// attempt fails at once, and a count would be spent in seconds.
-    private static let retryInitial: Duration = .milliseconds(500)
-    private static let retryMax: Duration = .seconds(4)
-    private static let giveUp: Duration = .seconds(30)
     /// A server that sends nothing for this long is gone (desktop's
     /// icy::READ_TIMEOUT). URLSession's default is a minute.
     private static let idleTimeout: TimeInterval = 10
@@ -52,13 +37,9 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
     private var session: URLSession?
     private var contentType: String?
     private var parser: IcyParser?
-    /// Audio from offset `start` up to `start + audio.count`.
-    private var audio = Data()
-    private var start: Int64 = 0
+    private var window = AudioWindow()
     private var requests: [AVAssetResourceLoadingRequest] = []
-    /// When the connection dropped, during an outage; nil while connected.
-    private var droppedAt: ContinuousClock.Instant?
-    private var retryDelay = StreamLoader.retryInitial
+    private var reconnect = Reconnect()
     /// Why the current attempt failed, when the server said so: its own
     /// rejection ends in a cancel, whose error says nothing.
     private var attemptError: Error?
@@ -118,7 +99,7 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
                 request.finishLoading(with: CancellationError())
             }
             self.requests = []
-            self.audio = Data()
+            self.window = AudioWindow()
         }
     }
 
@@ -179,21 +160,17 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
                 ? Self.length
                 : data.requestedOffset + Int64(data.requestedLength)
             let offset = data.currentOffset
-            let available = start + Int64(audio.count)
-            if offset > available + Self.probe {
-                data.respond(with: Data(count: Int(min(end - offset, Int64(Self.probeReply)))))
+            switch window.read(at: offset, upTo: end) {
+            case .past(let zeros):
+                data.respond(with: Data(count: zeros))
                 request.finishLoading()
                 return true
-            }
-            if offset < start {
-                Log.stream.error("read at \(offset) is behind the window start \(self.start)")
+            case .behind:
+                Log.stream.error("read at \(offset) is behind the window start \(self.window.start)")
                 request.finishLoading(with: PlayError("The stream moved on"))
                 return true
-            }
-            if offset < available {
-                let from = audio.startIndex + Int(offset - start)
-                let to = audio.startIndex + Int(min(end, available) - start)
-                data.respond(with: audio.subdata(in: from..<to))
+            case .bytes(let bytes):
+                if !bytes.isEmpty { data.respond(with: bytes) }
             }
             if data.currentOffset >= end {
                 request.finishLoading()
@@ -230,7 +207,7 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         if let status = http?.statusCode, !(200..<300).contains(status) {
             let rejection = PlayError("The station answered \(status)")
             // Mid-outage it's one more failed attempt (see didCompleteWithError).
-            if droppedAt == nil { fail(rejection) } else { attemptError = rejection }
+            if reconnect.droppedAt == nil { fail(rejection) } else { attemptError = rejection }
             completionHandler(.cancel)
             return
         }
@@ -253,12 +230,11 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
                 "first data #\(self.attempt): \(data.count) bytes, outage=\(self.outageDescription, privacy: .public)")
         }
         received += data.count
-        droppedAt = nil
-        retryDelay = Self.retryInitial
+        reconnect.connected()
         if var parser {
             let (sound, titles) = parser.feed(data)
             self.parser = parser
-            append(sound)
+            window.append(sound)
             for title in titles where title != last {
                 last = title
                 if let onTitle {
@@ -266,7 +242,7 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
                 }
             }
         } else {
-            append(data)
+            window.append(data)
         }
         serve()
     }
@@ -281,18 +257,13 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
         // A live stream never ends on its own: the connection dropped. Fetch it
         // again and carry on where the audio left off; MP3 and AAC decoders
         // find the next frame on their own.
-        let now = ContinuousClock.now
-        let dropped = droppedAt ?? now
-        droppedAt = dropped
-        guard now - dropped < Self.giveUp else {
+        guard let delay = reconnect.dropped(at: .now) else {
             // iOS's own wording for how the last attempt failed ("The
             // Internet connection appears to be offline."). A server that
             // just closed the connection has no error; say so the same way.
             fail(attemptError ?? error ?? URLError(.networkConnectionLost))
             return
         }
-        let delay = retryDelay
-        retryDelay = min(retryDelay * 2, Self.retryMax)
         Log.stream.info(
             "retrying in \(delay, privacy: .public), outage=\(self.outageDescription, privacy: .public)")
         Task {
@@ -316,28 +287,116 @@ final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDat
 
     /// How long the current outage has lasted, for the log.
     private var outageDescription: String {
-        guard let droppedAt else { return "none" }
+        guard let droppedAt = reconnect.droppedAt else { return "none" }
         return "\(ContinuousClock.now - droppedAt)"
     }
 
-    private func append(_ data: Data) {
+    /// The type AVPlayer is told it's reading, from the server's Content-Type.
+    /// UTType doesn't know some names stations use (AAC as audio/aacp, Ogg as
+    /// application/ogg), and for a name it doesn't know it makes up a `dyn.`
+    /// type rather than failing; application/octet-stream is plain data. So
+    /// those names are translated first, and anything still not audio is taken
+    /// to be MP3, the most common stream by far.
+    static func contentType(_ mime: String?) -> String {
+        guard let mime = mime?.lowercased() else { return UTType.mp3.identifier }
+        guard let type = UTType(mimeType: mimeAliases[mime] ?? mime), type.conforms(to: .audio)
+        else { return UTType.mp3.identifier }
+        return type.identifier
+    }
+
+    /// Names stations send → the name UTType knows the type by.
+    private static let mimeAliases = [
+        "audio/aacp": "audio/aac",
+        "audio/x-aac": "audio/aac",
+        "audio/x-hx-aac-adts": "audio/aac",
+        "audio/x-mpeg-3": "audio/mpeg",
+        "audio/x-flac": "audio/flac",
+        "application/ogg": "audio/ogg",
+    ]
+}
+
+/// The stream's recent audio, by its offset in the endless "file" AVPlayer is
+/// reading, and the answer to each read AVPlayer makes of it.
+struct AudioWindow {
+    /// Before playing, AVPlayer reads far ahead looking for a tag at the end of
+    /// the "file" (it tried 4 GB in), and waits on that read for about 9
+    /// seconds if it isn't answered. A read this far past the live edge gets
+    /// one block of zeros straight away: there's nothing there.
+    static let probe: Int64 = 64 << 20
+    static let probeReply = 64 << 10
+
+    /// Recent audio kept for rereads: by default about four minutes at 128
+    /// kbps. Up to twice this is held, so trimming is rare.
+    let size: Int
+    /// Audio from offset `start` up to `end`.
+    private(set) var audio = Data()
+    private(set) var start: Int64 = 0
+    var end: Int64 { start + Int64(audio.count) }
+
+    init(size: Int = 4 << 20) {
+        self.size = size
+    }
+
+    enum Read: Equatable {
+        /// Far past the live edge: answer with this many zeros, and finish.
+        case past(zeros: Int)
+        /// Before the oldest audio kept: it's gone.
+        case behind
+        /// What there is so far from the offset, up to the read's end; empty
+        /// while the read waits on the stream.
+        case bytes(Data)
+    }
+
+    /// What can be answered now of a read from `offset` up to `end`.
+    func read(at offset: Int64, upTo end: Int64) -> Read {
+        if offset > self.end + Self.probe {
+            return .past(zeros: Int(min(end - offset, Int64(Self.probeReply))))
+        }
+        if offset < start { return .behind }
+        let to = min(end, self.end)
+        guard offset < to else { return .bytes(Data()) }
+        let from = audio.startIndex + Int(offset - start)
+        return .bytes(audio.subdata(in: from..<(audio.startIndex + Int(to - start))))
+    }
+
+    mutating func append(_ data: Data) {
         audio.append(data)
         // Trim in large steps so the copy is rare.
-        if audio.count > 2 * Self.window {
-            let drop = audio.count - Self.window
+        if audio.count > 2 * size {
+            let drop = audio.count - size
             audio = audio.subdata(in: (audio.startIndex + drop)..<audio.endIndex)
             start += Int64(drop)
         }
     }
+}
 
-    /// The type AVPlayer is told it's reading, from the server's Content-Type.
-    /// Stations label AAC as audio/aacp, which has no type of its own.
-    private static func contentType(_ mime: String?) -> String {
-        switch mime?.lowercased() {
-        case "audio/aac", "audio/aacp", "audio/x-aac": "public.aac-audio"
-        case let mime?: UTType(mimeType: mime)?.identifier ?? UTType.mp3.identifier
-        case nil: UTType.mp3.identifier
-        }
+/// Reconnect policy, the same as desktop's (audio.rs): a quick first retry,
+/// doubling to a small cap, and a bounded outage before giving up. The budget
+/// is time since the drop, not attempts: with no network every attempt fails
+/// at once, and a count would be spent in seconds.
+struct Reconnect {
+    static let initial: Duration = .milliseconds(500)
+    static let max: Duration = .seconds(4)
+    static let giveUp: Duration = .seconds(30)
+
+    /// When the connection dropped, during an outage; nil while connected.
+    private(set) var droppedAt: ContinuousClock.Instant?
+    private var delay = Reconnect.initial
+
+    /// Audio arrived: any outage is over.
+    mutating func connected() {
+        droppedAt = nil
+        delay = Self.initial
+    }
+
+    /// The connection dropped, or an attempt failed, at `now`: how long to
+    /// wait before the next attempt, or nil to give up.
+    mutating func dropped(at now: ContinuousClock.Instant) -> Duration? {
+        let dropped = droppedAt ?? now
+        droppedAt = dropped
+        guard now - dropped < Self.giveUp else { return nil }
+        defer { delay = min(delay * 2, Self.max) }
+        return delay
     }
 }
 

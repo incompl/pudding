@@ -618,7 +618,7 @@ final class StationStore {
     /// overwrite the stations saved in the simulator they run in.
     private let persist: ([Station]) -> Void
 
-    init(stations: [Station] = Stations.load(), persist: @escaping ([Station]) -> Void = Stations.save) {
+    init(stations: [Station] = Stations.load(), persist: @escaping ([Station]) -> Void = { Stations.save($0) }) {
         rows = stations.map { Row(station: $0) }
         self.persist = persist
     }
