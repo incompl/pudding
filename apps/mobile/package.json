@@ -5,6 +5,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "sim": "scripts/sim.sh",
+    "test": "scripts/test.sh",
     "screenshots": "node scripts/screenshots/run.mjs screens",
     "posters": "node scripts/screenshots/run.mjs posters",
     "docs-screenshots": "node scripts/screenshots/run.mjs docs"

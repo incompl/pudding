@@ -20,10 +20,15 @@ of time.
 
 ```sh
 pnpm sim          # build and run in the iOS Simulator
+pnpm test         # unit tests (ios/PuddingMobileTests), in the Simulator
 ```
 
 Needs Xcode with an iOS simulator runtime (`xcodebuild -downloadPlatform iOS`).
-`PUDDING_SIM=<name or UDID>` picks a specific simulator.
+`PUDDING_SIM=<name or UDID>` picks a specific simulator for either.
+
+The tests use Swift Testing and run hosted in the app, so they can reach its
+internals with `@testable import`. Anything that saves hands the store its own
+`persist` rather than writing the simulator's real station list.
 
 Screenshots of the app in staged states (long names, errors, large text, …) and
 the App Store posters come from `pnpm mobile:screenshots` and
@@ -32,7 +37,8 @@ the App Store posters come from `pnpm mobile:screenshots` and
 ## How the pieces connect
 
 - `ios/PuddingMobile/` is an Xcode folder-synced group: Swift files dropped in
-  are compiled without editing `project.pbxproj`.
+  are compiled without editing `project.pbxproj`. `ios/PuddingMobileTests/`
+  works the same way for the test target.
 - The **Bundle default stations** phase copies
   `packages/lib/default-streams.m3u8` into the app for `Stations.swift` to seed
   from.

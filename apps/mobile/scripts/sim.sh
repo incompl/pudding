@@ -6,21 +6,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-device="${PUDDING_SIM:-}"
-if [ -z "$device" ]; then
-  device=$(xcrun simctl list devices available -j | node -e '
-    const { devices } = JSON.parse(require("fs").readFileSync(0, "utf8"));
-    const ios = Object.keys(devices).filter((r) => r.includes("iOS")).sort().reverse();
-    for (const r of ios) {
-      const phone = devices[r].find((d) => d.name.startsWith("iPhone"));
-      if (phone) { console.log(phone.udid); process.exit(0); }
-    }
-    process.exit(1);
-  ') || {
-    echo "No iPhone simulator found. Install one: xcodebuild -downloadPlatform iOS" >&2
-    exit 1
-  }
-fi
+device=$(scripts/pick-sim.sh)
 
 xcodebuild -quiet \
   -project ios/PuddingMobile.xcodeproj \

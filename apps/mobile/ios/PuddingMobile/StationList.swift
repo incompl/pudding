@@ -614,8 +614,13 @@ final class StationStore {
     /// Read through so views observe `Player` directly; nothing to subscribe.
     var player: Player.State { Player.shared.state }
 
-    init() {
-        rows = Stations.load().map { Row(station: $0) }
+    /// Where every change is written. Tests hand in their own so they don't
+    /// overwrite the stations saved in the simulator they run in.
+    private let persist: ([Station]) -> Void
+
+    init(stations: [Station] = Stations.load(), persist: @escaping ([Station]) -> Void = Stations.save) {
+        rows = stations.map { Row(station: $0) }
+        self.persist = persist
     }
 
     private var isOn: Bool { player.status == .playing || player.status == .loading }
@@ -702,7 +707,7 @@ final class StationStore {
     }
 
     private func save() {
-        Stations.save(rows.map(\.station))
+        persist(rows.map(\.station))
     }
 }
 
