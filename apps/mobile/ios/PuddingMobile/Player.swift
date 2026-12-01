@@ -240,8 +240,11 @@ final class Player: NSObject {
         guard player.currentItem != nil, state.status != .error else { return }
         switch player.timeControlStatus {
         case .playing:
-            state.status = .playing
-            state.hasPlayed = true
+            // One write, so Now Playing is sent once (see streamTitle).
+            var next = state
+            next.status = .playing
+            next.hasPlayed = true
+            state = next
         case .waitingToPlayAtSpecifiedRate: state.status = .loading
         // We never pause AVPlayer, so this is the system: an interruption, a
         // route change, the stream ending or failing. Each has its own
@@ -405,7 +408,12 @@ extension Player {
 
     private func streamTitle(_ raw: String) {
         guard state.status == .playing || state.status == .loading else { return }
-        (state.artist, state.song) = StreamText.split(StreamText.clean(raw))
+        // One write to `state`: assigning the two fields straight onto it ran
+        // its didSet twice, and AirPlay showed the new artist with the old
+        // song before the right pair replaced it.
+        var next = state
+        (next.artist, next.song) = StreamText.split(StreamText.clean(raw))
+        state = next
     }
 }
 
