@@ -25,7 +25,7 @@ Your stations, nothing else
 
 ## Promotional text (170 max)
 
-A minimal radio player for the stations you already love. Paste a stream URL, give it a name, and it's on your list. No account, no in-app purchases, no ads, no tracking.
+A radio player for the stations you already love. Paste a stream URL, give it a name, and it's on your list. No account, no in-app purchases, no ads, no tracking.
 
 ## Keywords (100 max, comma separated, no spaces)
 
