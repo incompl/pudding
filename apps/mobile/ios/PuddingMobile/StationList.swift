@@ -210,7 +210,7 @@ struct StationList: View {
                             store.open(row.station)
                             openNowPlaying()
                         }
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                         .listRowBackground(Palette.bg)
                         .listRowSeparator(.hidden)
                         // Reordering is Edit mode only: outside it, onMove
@@ -486,7 +486,10 @@ private struct StationRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Artwork(url: station.image, name: station.name, editing: editing)
+            // 40 + the 6pt insets above and below make a 52pt row: denser
+            // than the old 64 for long lists without leaving a short one
+            // huddled at the top. Same size as the now-playing bar's art.
+            Artwork(url: station.image, name: station.name, size: 40, editing: editing)
             // The accent marks the now-playing bar's station; the bar carries its
             // song and the pause button.
             Text(station.name)
