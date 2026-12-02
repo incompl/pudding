@@ -278,7 +278,14 @@ struct StationList: View {
                         nowPlayingBar(station, player: heldPlayer ?? store.player)
                             .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
-                    if editMode.isEditing { addBar } else { searchBar }
+                    // The ground is shared and stays put; only the field and
+                    // the button crossfade, so rows never show through.
+                    ZStack {
+                        if editMode.isEditing { addBar } else { searchBar }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Palette.bg)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -443,9 +450,6 @@ struct StationList: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Palette.bg)
     }
 
     private var searchBar: some View {
@@ -473,9 +477,6 @@ struct StationList: View {
         .background(Palette.chip, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .onTapGesture { searching = true }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Palette.bg)
     }
 }
 
