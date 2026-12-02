@@ -106,7 +106,7 @@ struct StationForm: View {
                 .foregroundStyle(Palette.fg)
             HStack {
                 Button("Cancel") { dismiss() }
-                    .font(.system(size: 17))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(Palette.accent)
                 Spacer()
                 // An explicit style overrides the dimming .disabled gives.

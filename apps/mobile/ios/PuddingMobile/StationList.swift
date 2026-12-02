@@ -328,7 +328,7 @@ struct StationList: View {
                     toggleEdit()
                 }
             }
-            .font(.system(size: 17))
+            .font(.system(size: 17, weight: .semibold))
             .foregroundStyle(Palette.accent)
         }
         // UIKit's standard inline navigation bar: 44pt with the contents
@@ -422,7 +422,7 @@ struct StationList: View {
         .padding(.leading, 8)
         .padding(.trailing, 4)
         .padding(.vertical, 6)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 12))
+        .background(Palette.chip, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .background(Palette.bg)
@@ -470,7 +470,7 @@ struct StationList: View {
         .font(.body)
         .padding(.horizontal, 10)
         .frame(minHeight: 36)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: 10))
+        .background(Palette.chip, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
         .onTapGesture { searching = true }
         .padding(.horizontal, 16)
@@ -493,7 +493,7 @@ private struct StationRow: View {
             // The accent marks the now-playing bar's station; the bar carries its
             // song and the pause button.
             Text(station.name)
-                .font(.body)
+                .font(.body.weight(isActive ? .semibold : .regular))
                 .foregroundStyle(isActive ? Palette.accent : Palette.fg)
             Spacer(minLength: 0)
         }
@@ -727,6 +727,10 @@ enum Palette {
     static let panel = dynamic(light: 0xf7f7f7, dark: 0x0f0f0f)
     /// Desktop's --surface-raised: an element lifted off a panel.
     static let raised = dynamic(light: 0xffffff, dark: 0x1a1a1a)
+    /// Small fills on bg: the search field and the playing bar. Not a
+    /// desktop color: desktop's panel is too dark to read at this size on a
+    /// phone, and anything lighter washes out the muted "Search" placeholder.
+    static let chip = dynamic(light: 0xededed, dark: 0x141414)
 
     /// Reads both accents here rather than inside the UIColor closure, so a
     /// view using it redraws when either changes.

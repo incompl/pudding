@@ -555,7 +555,7 @@ private struct SongDetail: View {
                         copied = false
                     }
                 }
-                .font(.system(size: 17))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(Palette.accent)
                 Spacer()
                 Button("Done") { dismiss() }
