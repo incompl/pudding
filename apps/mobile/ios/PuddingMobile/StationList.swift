@@ -493,7 +493,7 @@ private struct StationRow: View {
             // The accent marks the now-playing bar's station; the bar carries its
             // song and the pause button.
             Text(station.name)
-                .font(.body.weight(isActive ? .semibold : .regular))
+                .font(.body.weight(isActive ? .medium : .regular))
                 .foregroundStyle(isActive ? Palette.accent : Palette.fg)
             Spacer(minLength: 0)
         }
@@ -723,14 +723,16 @@ enum Palette {
     static let bg = dynamic(light: 0xffffff, dark: 0x000000)
     static let fg = dynamic(light: 0x1c1c1e, dark: 0xf1f1f1)
     static let muted = dynamic(light: 0x55555b, dark: 0xaaaaaa)
-    /// Desktop's --panel: the ground of a card that sits on bg.
-    static let panel = dynamic(light: 0xf7f7f7, dark: 0x0f0f0f)
+    /// The ground of a sheet that sits on bg. Dark is desktop's --panel;
+    /// light is darker than desktop's 0xf7f7f7, which left the white raised
+    /// rows on it with too little contrast on a phone.
+    static let panel = dynamic(light: 0xf3f3f3, dark: 0x0f0f0f)
     /// Desktop's --surface-raised: an element lifted off a panel.
     static let raised = dynamic(light: 0xffffff, dark: 0x1a1a1a)
     /// Small fills on bg: the search field and the playing bar. Not a
     /// desktop color: desktop's panel is too dark to read at this size on a
     /// phone, and anything lighter washes out the muted "Search" placeholder.
-    static let chip = dynamic(light: 0xededed, dark: 0x141414)
+    static let chip = dynamic(light: 0xf1f1f1, dark: 0x171717)
 
     /// Reads both accents here rather than inside the UIColor closure, so a
     /// view using it redraws when either changes.
