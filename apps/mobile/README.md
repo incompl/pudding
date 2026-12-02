@@ -30,6 +30,16 @@ The tests use Swift Testing and run hosted in the app, so they can reach its
 internals with `@testable import`. Anything that saves hands the store its own
 `persist` rather than writing the simulator's real station list.
 
+AirPlay can't run in the Simulator, so `AirPlayTests` checks what the app hands
+the system: the Now Playing info and artwork, and how playback reacts to the
+receiver and to route changes. Before a release, check on a real Apple TV:
+
+- The station plays, and keeps playing when you pick the Apple TV.
+- The station logo shows, not a blank music note.
+- A song change shows the new song and artist together.
+- Opening the player on the TV doesn't cut the audio.
+- Picking the phone again carries on; unplugging headphones stops.
+
 Screenshots of the app in staged states (long names, errors, large text, …) and
 the App Store posters come from `pnpm mobile:screenshots` and
 `pnpm mobile:posters`; see [scripts/screenshots](scripts/screenshots/README.md).

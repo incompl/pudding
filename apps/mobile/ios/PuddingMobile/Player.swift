@@ -35,6 +35,14 @@ final class Player: NSObject {
         didSet { updateNowPlaying() }
     }
 
+    #if DEBUG
+    /// How many times Now Playing was sent, for tests: each send reaches an
+    /// AirPlay receiver, which shows every one.
+    @ObservationIgnored private(set) var nowPlayingWrites = 0
+    /// Read by tests: AirPlay must send the audio from here (see init).
+    var allowsExternalPlayback: Bool { player.allowsExternalPlayback }
+    #endif
+
     @ObservationIgnored private let player = AVPlayer()
     @ObservationIgnored private var start: Task<Void, Never>?
     @ObservationIgnored private var itemStatus: NSKeyValueObservation?
@@ -183,7 +191,7 @@ final class Player: NSObject {
     /// Play the last station again (lock screen play, end of an interruption).
     /// A play while it's already going is ignored: an Apple TV sends one when
     /// its player is opened, and restarting cut the audio for a few seconds.
-    private func resume() {
+    func resume() {
         guard state.status != .playing, state.status != .loading else { return }
         if let station = state.station { play(station) }
     }
@@ -324,11 +332,24 @@ final class Player: NSObject {
     }
 
     private func updateNowPlaying() {
+        #if DEBUG
+        nowPlayingWrites += 1
+        #endif
         let center = MPNowPlayingInfoCenter.default()
-        guard let station = state.station else {
-            center.nowPlayingInfo = nil
-            return
+        var art: MPMediaItemArtwork?
+        if let image = state.station?.image {
+            if artwork?.url == image { art = artwork?.art } else { loadArtwork(image) }
         }
+        center.nowPlayingInfo = Self.nowPlayingInfo(state, artwork: art)
+        guard state.station != nil else { return }
+        center.playbackState = state.status == .playing || state.status == .loading
+            ? .playing : .stopped
+    }
+
+    /// What the lock screen, Control Center and AirPlay receivers show, or nil
+    /// with no station. With no song, the station name is the title.
+    nonisolated static func nowPlayingInfo(_ state: State, artwork: MPMediaItemArtwork?) -> [String: Any]? {
+        guard let station = state.station else { return nil }
         var info: [String: Any] = [
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
@@ -336,14 +357,8 @@ final class Player: NSObject {
             MPMediaItemPropertyArtist: state.artist ?? (state.song == nil ? "" : station.name),
             MPMediaItemPropertyAlbumTitle: station.name,
         ]
-        if let image = station.image, artwork?.url == image, let art = artwork?.art {
-            info[MPMediaItemPropertyArtwork] = art
-        } else if let image = station.image, artwork?.url != image {
-            loadArtwork(image)
-        }
-        center.nowPlayingInfo = info
-        center.playbackState = state.status == .playing || state.status == .loading
-            ? .playing : .stopped
+        if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        return info
     }
 
     private func loadArtwork(_ image: String) {
@@ -365,7 +380,7 @@ final class Player: NSObject {
     /// picture is a decoded thumbnail (preparingThumbnail), which the lock
     /// screen shows but AirPlay to an Apple TV didn't: it showed a blank
     /// music note instead.
-    private nonisolated static func artwork(_ picture: UIImage) -> MPMediaItemArtwork {
+    nonisolated static func artwork(_ picture: UIImage) -> MPMediaItemArtwork {
         MPMediaItemArtwork(boundsSize: picture.size) { @Sendable size in
             let scale = size.width > 0 && size.height > 0
                 ? min(1, size.width / picture.size.width, size.height / picture.size.height)
@@ -411,9 +426,17 @@ extension Player {
         // One write to `state`: assigning the two fields straight onto it ran
         // its didSet twice, and AirPlay showed the new artist with the old
         // song before the right pair replaced it.
-        var next = state
+        state = state.titled(raw)
+    }
+}
+
+extension Player.State {
+    /// This state with a raw stream title cleaned and split into its artist
+    /// and song, both set together.
+    func titled(_ raw: String) -> Self {
+        var next = self
         (next.artist, next.song) = StreamText.split(StreamText.clean(raw))
-        state = next
+        return next
     }
 }
 
