@@ -622,7 +622,7 @@ final class StationStore {
     /// overwrite the stations saved in the simulator they run in.
     private let persist: ([Station]) -> Void
 
-    init(stations: [Station] = Stations.load(), persist: @escaping ([Station]) -> Void = { Stations.save($0) }) {
+    init(stations: [Station] = Stations.load(), persist: @escaping ([Station]) -> Void = StationStore.saveAndTellSiri) {
         rows = stations.map { Row(station: $0) }
         self.persist = persist
     }
@@ -712,6 +712,13 @@ final class StationStore {
 
     private func save() {
         persist(rows.map(\.station))
+    }
+
+    /// Saves, then has Siri relearn the station names (Siri.swift), so a new
+    /// or renamed station can be asked for by name.
+    nonisolated static func saveAndTellSiri(_ stations: [Station]) {
+        Stations.save(stations)
+        PuddingShortcuts.updateAppShortcutParameters()
     }
 }
 
