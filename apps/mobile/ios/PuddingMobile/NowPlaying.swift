@@ -22,6 +22,20 @@ struct NowPlaying: View {
     /// StreamMeta so a rotation, which swaps portrait's StreamMeta for
     /// landscape's, doesn't close it.
     @State private var expanded: StreamMeta.Content?
+    /// Whether the inline song (beside or under the art) is holding room
+    /// below the name, as StreamMeta reports it. The name's color follows
+    /// this rather than `meta`, so on the way out it changes as the name
+    /// moves back to center, not while the song is still fading.
+    @State private var songShown: Bool
+
+    init(player: Player.State, onPlayPause: @escaping () -> Void, onBack: @escaping () -> Void) {
+        self.player = player
+        self.onPlayPause = onPlayPause
+        self.onBack = onBack
+        // Like StreamMeta, part of the first frame, so the name slides in
+        // already the right color.
+        _songShown = State(initialValue: player.songText != nil)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -53,8 +67,8 @@ struct NowPlaying: View {
                         // is pushed up, then runs out into "…".
                         VStack(alignment: .leading, spacing: 0) {
                             Spacer(minLength: 0)
-                            nameText(leading: true)
-                            StreamMeta(meta: meta, leading: true, inline: true) { expanded = $0 }
+                            nameText(leading: true, alone: !songShown)
+                            StreamMeta(meta: meta, leading: true, inline: true, occupied: $songShown) { expanded = $0 }
                             Spacer(minLength: max(0, buttonHeight - buttonDrop + 12))
                         }
                         .frame(height: wideSide)
@@ -84,8 +98,8 @@ struct NowPlaying: View {
                         .padding(.top, artTop)
                     VStack(spacing: 0) {
                         Spacer(minLength: 24)
-                        nameText()
-                        StreamMeta(meta: meta, inline: true) { expanded = $0 }
+                        nameText(alone: !songShown)
+                        StreamMeta(meta: meta, inline: true, occupied: $songShown) { expanded = $0 }
                         Spacer(minLength: 24)
                     }
                     .padding(.horizontal, 32)
@@ -215,13 +229,15 @@ struct NowPlaying: View {
     /// Centered under the art in portrait; `leading` beside it in landscape.
     /// The least of the three lines: a label over the song, which is what
     /// changes and what the screen is for. The art already says which
-    /// station it is. Full strength while it's alone, fading to muted as
-    /// the song fades in below it (StreamMeta's 0.6s) and back when it goes.
-    private func nameText(leading: Bool = false) -> some View {
+    /// station it is. Full strength while it's `alone`, muted under a song.
+    /// Beside or under the art, the change rides StreamMeta's own
+    /// animations: muting as the song fades in (0.6s), and coming back as
+    /// the name re-centers after the song has gone (0.3s), so color and move
+    /// are one motion.
+    private func nameText(leading: Bool = false, alone: Bool) -> some View {
         Text(player.station?.name ?? "")
             .font(.body.weight(.medium))
-            .foregroundStyle(meta == nil ? Palette.fg : Palette.muted)
-            .animation(.easeInOut(duration: 0.6), value: meta == nil)
+            .foregroundStyle(alone ? Palette.fg : Palette.muted)
             .multilineTextAlignment(leading ? .leading : .center)
             // Beside the art the room is short, and the song gets it.
             .lineLimit(leading ? 1 : 2)
@@ -231,7 +247,10 @@ struct NowPlaying: View {
     /// The name in portrait without art, reporting where it is so the song can hang below
     /// it (see the overlay in `body`).
     private var stationName: some View {
-        nameText()
+        // The song hangs below without moving the name, so there's no
+        // re-centering to wait for: the color follows the song's fades.
+        nameText(alone: meta == nil)
+            .animation(.easeInOut(duration: 0.6), value: meta == nil)
             .anchorPreference(key: MetaBounds.self, value: .bounds) { .init(name: $0) }
             .padding(.horizontal, 32)
     }
@@ -359,17 +378,22 @@ private struct StreamMeta: View {
     /// when it has none, and as tall as its lines in between, so the name
     /// moves when the number of lines does.
     let inline: Bool
+    /// Set with `shown != nil`, inside the same animations, so the name can
+    /// change color as it moves.
+    @Binding var occupied: Bool
 
     /// Starts already showing whatever is current, so on the push it's part of
     /// the screen's first frame and slides in with it. Filling it in from
     /// onAppear instead lands it in a later update, drawn in place while the
     /// screen slides under it.
     init(meta: Content?, leading: Bool = false, inline: Bool = false,
+         occupied: Binding<Bool> = .constant(false),
          onExpand: @escaping (Content) -> Void) {
         self.meta = meta
         self.onExpand = onExpand
         self.leading = leading
         self.inline = inline
+        _occupied = occupied
         _shown = State(initialValue: meta)
         _visible = State(initialValue: meta != nil)
     }
@@ -446,6 +470,9 @@ private struct StreamMeta: View {
         }
         .opacity(visible ? 1 : 0)
         .onChange(of: meta) { _, next in show(next) }
+        // A rotation swaps in a fresh StreamMeta, which starts from `meta`;
+        // one that cut a fade-out short has nothing shown any more.
+        .onAppear { occupied = shown != nil }
     }
 
     @State private var shownSize: CGSize = .zero
@@ -465,8 +492,12 @@ private struct StreamMeta: View {
                 try? await Task.sleep(for: .milliseconds(600))
                 guard !Task.isCancelled else { return }
                 // Animated so, when inline, the name slides back to center
-                // rather than jumping.
-                withAnimation(.easeInOut(duration: 0.3)) { shown = nil }
+                // rather than jumping, and turns back to full strength as
+                // it goes.
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    shown = nil
+                    occupied = false
+                }
             }
             return
         }
@@ -476,6 +507,7 @@ private struct StreamMeta: View {
             withAnimation(.easeInOut(duration: 0.6)) {
                 shown = next
                 visible = true
+                occupied = true
             }
             return
         }
