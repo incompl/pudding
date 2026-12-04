@@ -12,8 +12,6 @@ struct NowPlaying: View {
     let onPlayPause: () -> Void
     let onBack: () -> Void
 
-    /// Room for the hanging song and artist, which scale with the text.
-    @ScaledMetric(relativeTo: .title2) private var metaRoom: CGFloat = 96
     /// Landscape's play/pause, measured: the text beside the art keeps clear
     /// of it. `buttonDrop` is how far it hangs below the art's bottom edge.
     @State private var buttonHeight: CGFloat = 0
@@ -75,22 +73,33 @@ struct NowPlaying: View {
                     .padding(.top, 16)
                     .padding(.bottom, 24)
                 } else if let image = artURL {
-                    // Portrait: the art and name sit at the top, under the
-                    // header, and play/pause at the bottom. The song hangs
-                    // below the name into the space between, so the art and
-                    // name stay put whatever its length, and the screen
-                    // reads as a column rather than a block floating
-                    // slightly off center.
+                    // Portrait: the art at the top, under the header, and
+                    // play/pause at the bottom, with the name and song
+                    // centered between them. As in landscape, the song takes
+                    // part in the layout: with none the name centers alone,
+                    // and the first title moves it up. Text too tall for the
+                    // room runs out into "…".
                     StationArt(url: image)
                         .frame(width: side, height: side)
                         .padding(.top, artTop)
-                        .padding(.bottom, 24)
-                    stationName
-                    Spacer(minLength: 0)
-                    // Room for the hanging metadata above the button.
-                    Spacer().frame(height: metaRoom)
+                    VStack(spacing: 0) {
+                        Spacer(minLength: 24)
+                        nameText()
+                        StreamMeta(meta: meta, inline: true) { expanded = $0 }
+                        Spacer(minLength: 24)
+                    }
+                    .padding(.horizontal, 32)
+                    // Centered on the ink rather than the boxes: from the
+                    // name's capitals to the artist's baseline, not its
+                    // descenders, which come and go with the title. The
+                    // button's box has empty symbol around its circle and the
+                    // text's box has leading above the capitals and room for
+                    // descenders below the baseline; centered as boxes, the
+                    // text sat ~3pt nearer the art than the button
+                    // (measured). Starting the room 5pt lower moves the text
+                    // down the 2.5pt that evens them.
+                    .padding(.top, 5)
                     playPause
-                        .anchorPreference(key: MetaBounds.self, value: .bounds) { .init(button: $0) }
                         .padding(.bottom, 32)
                 } else {
                     // No art at all, not a placeholder, for a station without
@@ -105,9 +114,9 @@ struct NowPlaying: View {
                         .padding(.bottom, 32)
                 }
             }
-            // Portrait's song, hung below the name without taking part in the
-            // layout, so a title can arrive, change or wrap without moving the
-            // art or the name (desktop's #now-playing-stream-meta). It has all
+            // Portrait's song when there's no art, hung below the name without
+            // taking part in the layout, so a title can arrive, change or wrap
+            // without moving the name (desktop's #now-playing-stream-meta). It has all
             // the room down to the button, as many lines as fit, and only runs
             // out into "…" past that. The name and button report where they
             // landed, so this is placed in the same layout pass.
@@ -219,7 +228,7 @@ struct NowPlaying: View {
             .frame(maxWidth: .infinity, alignment: leading ? .leading : .center)
     }
 
-    /// The name in portrait, reporting where it is so the song can hang below
+    /// The name in portrait without art, reporting where it is so the song can hang below
     /// it (see the overlay in `body`).
     private var stationName: some View {
         nameText()
@@ -285,13 +294,21 @@ private struct StationArt: View {
                             .foregroundStyle(Palette.muted)
                     }
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
+                // The square is filled with the average of the logo's
+                // border, so a logo that isn't square reads as a square tile,
+                // its own background carried out to the edges, rather than
+                // floating with gaps above and below. A logo with transparent
+                // edges averages to transparent, and floats as before.
+                Rectangle()
+                    .fill(image?.edgeColor ?? .clear)
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
                 // Only the fade is animated. The stand-in pixel fills the
                 // square and a logo fits to its own shape, so animating the
                 // whole view would also shrink the logo into place.
                 Image(uiImage: image ?? UIImage.clearPixel).resizable().scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 10))
         }
         // A logo, or a placeholder radio; the name below says which station.
         .accessibilityHidden(true)
@@ -302,7 +319,7 @@ private struct StationArt: View {
 /// arrives; a change fades out, swaps while invisible, then fades in, with the
 /// same timings as desktop (250ms out, 600ms in). Going away (pause, stop)
 /// fades out the way it came in, over 600ms, keeping the text until it's gone.
-/// Where portrait's name and play button landed, for hanging the song
+/// Where artless portrait's name and play button landed, for hanging the song
 /// between them.
 private struct MetaBounds: PreferenceKey {
     var name: Anchor<CGRect>?

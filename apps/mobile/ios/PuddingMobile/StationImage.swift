@@ -138,3 +138,64 @@ private enum Disk {
         try? data.write(to: file, options: .atomic)
     }
 }
+
+extension UIImage {
+    /// The average color of the image's border, for filling the square around
+    /// a logo that isn't square. Worked out once per image and kept with it.
+    /// The image is drawn down to `grid` pixels a side, which averages it
+    /// into cells, and the outermost ring of cells is averaged. Premultiplied,
+    /// so transparent pixels don't drag the color toward black: edges that
+    /// are all transparent give a clear color.
+    var edgeColor: Color? {
+        if let saved = objc_getAssociatedObject(self, &edgeColorKey) as? EdgeColor {
+            return saved.color
+        }
+        let color = Self.averageEdge(of: self)
+        objc_setAssociatedObject(self, &edgeColorKey, EdgeColor(color: color), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return color
+    }
+
+    private static func averageEdge(of image: UIImage) -> Color? {
+        guard let cgImage = image.cgImage else { return nil }
+        let grid = 32
+        var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: grid, height: grid,
+                bitsPerComponent: 8, bytesPerRow: grid * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .high
+            context.draw(cgImage, in: CGRect(x: 0, y: 0, width: grid, height: grid))
+            return true
+        }
+        guard drawn else { return nil }
+
+        var r = 0, g = 0, b = 0, a = 0, count = 0
+        for y in 0..<grid {
+            for x in 0..<grid where y == 0 || y == grid - 1 || x == 0 || x == grid - 1 {
+                let i = (y * grid + x) * 4
+                r += Int(pixels[i]); g += Int(pixels[i + 1])
+                b += Int(pixels[i + 2]); a += Int(pixels[i + 3])
+                count += 1
+            }
+        }
+        guard a > 0 else { return .clear }
+        // Un-premultiply: the summed color over the summed alpha.
+        return Color(.sRGB,
+                     red: Double(r) / Double(a),
+                     green: Double(g) / Double(a),
+                     blue: Double(b) / Double(a),
+                     opacity: Double(a) / Double(count * 255))
+    }
+}
+
+/// Boxed for objc_setAssociatedObject, which keeps objects, and so a nil
+/// result is remembered too.
+private final class EdgeColor {
+    let color: Color?
+    init(color: Color?) { self.color = color }
+}
+
+nonisolated(unsafe) private var edgeColorKey: UInt8 = 0

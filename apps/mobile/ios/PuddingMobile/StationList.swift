@@ -537,12 +537,18 @@ private struct Artwork: View {
                             .foregroundStyle(scheme == .dark ? Color.black : Color.white)
                     }
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
-                // Only the fade is animated, not the image's change of shape.
-                Image(uiImage: image ?? UIImage.clearPixel).resizable().scaledToFill()
-                    .frame(width: size, height: size)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                // As in Now Playing: the whole logo, fit, on a square of its
+                // border's average color, so a logo that isn't square isn't
+                // cropped. Only the fade is animated, not the image's change
+                // of shape.
+                Rectangle()
+                    .fill(image?.edgeColor ?? .clear)
+                    .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
+                Image(uiImage: image ?? UIImage.clearPixel).resizable().scaledToFit()
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }
             }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay {
                 // Says what a tap does in Edit mode. The whole row is the
                 // target; the art (or monogram) darkens so the white pencil
