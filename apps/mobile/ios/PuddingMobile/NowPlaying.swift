@@ -18,6 +18,8 @@ struct NowPlaying: View {
     /// of it. `buttonDrop` is how far it hangs below the art's bottom edge.
     @State private var buttonHeight: CGFloat = 0
     private let buttonDrop: CGFloat = 5
+    /// Portrait's gap from the header down to the art.
+    private let artTop: CGFloat = 24
     /// The song open in the full-title sheet. Kept here rather than in
     /// StreamMeta so a rotation, which swaps portrait's StreamMeta for
     /// landscape's, doesn't close it.
@@ -28,7 +30,6 @@ struct NowPlaying: View {
             let side = min(geo.size.width - 64, geo.size.height * 0.5)
             VStack(spacing: 0) {
                 header
-                Spacer(minLength: 0)
                 if let image = artURL, geo.size.width > geo.size.height {
                     // Landscape: the art on the left and, beside it, the name
                     // and song, left aligned, and play/pause on the art's
@@ -36,6 +37,7 @@ struct NowPlaying: View {
                     // takes the whole height below the header.
                     let wideSide = max(0, min(geo.size.height - 44 - 16 - 24,
                                               geo.size.width * 0.45))
+                    Spacer(minLength: 0)
                     HStack(spacing: 24) {
                         StationArt(url: image)
                             .frame(width: wideSide, height: wideSide)
@@ -73,8 +75,15 @@ struct NowPlaying: View {
                     .padding(.top, 16)
                     .padding(.bottom, 24)
                 } else if let image = artURL {
+                    // Portrait: the art and name sit at the top, under the
+                    // header, and play/pause at the bottom. The song hangs
+                    // below the name into the space between, so the art and
+                    // name stay put whatever its length, and the screen
+                    // reads as a column rather than a block floating
+                    // slightly off center.
                     StationArt(url: image)
                         .frame(width: side, height: side)
+                        .padding(.top, artTop)
                         .padding(.bottom, 24)
                     stationName
                     Spacer(minLength: 0)
@@ -88,6 +97,7 @@ struct NowPlaying: View {
                     // an image. The name is the anchor instead: centered
                     // between the header and the button, with the song hanging
                     // below it when it arrives.
+                    Spacer(minLength: 0)
                     stationName
                     Spacer(minLength: 0)
                     playPause
