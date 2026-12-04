@@ -1,89 +1,69 @@
 import Testing
 @testable import PuddingMobile
 
-/// The names Siri listens for (Siri.swift): "play Groove Salad in Pudding"
-/// has to find "SomaFM Groove Salad".
-@Suite struct SpokenNameTests {
-    let soma = ["SomaFM Groove Salad", "SomaFM Lush", "SomaFM Suburbs of Goa", "Vintage Obscura Radio"]
-
-    private func synonyms(_ name: String, among names: [String]) -> [String] {
-        SpokenNames.synonyms(for: names)[names.firstIndex(of: name)!]
-    }
-
-    @Test func dropsTheSharedPrefix() {
-        let names = synonyms("SomaFM Groove Salad", among: soma)
-        #expect(names == ["SomaFM Groove", "Groove Salad", "Groove", "Salad"])
-        #expect(synonyms("SomaFM Lush", among: soma) == ["Lush"])
-    }
-
-    @Test func neverOffersAWordAnotherStationHas() {
-        for name in soma {
-            #expect(!synonyms(name, among: soma).contains("SomaFM"))
-        }
-    }
-
-    @Test func runsDontStartOrEndOnAJoiner() {
-        let names = synonyms("SomaFM Suburbs of Goa", among: soma)
-        #expect(names.contains("Suburbs of Goa"))
-        #expect(!names.contains("Suburbs of"))
-        #expect(!names.contains("of Goa"))
-        #expect(!names.contains("of"))
-    }
-
-    @Test func aLoneStationHasEveryRun() {
-        #expect(synonyms("Vintage Obscura Radio", among: soma)
-            == ["Vintage Obscura", "Obscura Radio", "Vintage", "Obscura", "Radio"])
-    }
-
-    /// "Radio" in two names belongs to neither.
-    @Test func sharedWordsAnywhereAreDropped() {
-        let names = ["KEXP Radio", "Vintage Obscura Radio"]
-        #expect(synonyms("KEXP Radio", among: names) == ["KEXP"])
-        #expect(!synonyms("Vintage Obscura Radio", among: names).contains("Radio"))
-    }
-
-    @Test func comparesWithoutCaseOrPunctuation() {
-        let names = ["SomaFM: Lush", "somafm Groove Salad"]
-        #expect(synonyms("SomaFM: Lush", among: names) == ["Lush"])
-    }
-
-    /// Same name twice: both keep the short names, and Siri asks which.
-    @Test func sameNameTwiceSharesTheirRuns() {
-        let names = ["SomaFM Lush", "SomaFM Lush", "SomaFM Drone Zone"]
-        let all = SpokenNames.synonyms(for: names)
-        #expect(all[0] == ["Lush"])
-        #expect(all[1] == ["Lush"])
-    }
-}
-
-/// Answers to "Which station?".
+/// The stations a name Siri heard, or one typed in answer to "Which
+/// station?", finds (Siri.swift).
 @Suite struct StationMatchTests {
     let entities = StationEntity.all([
         Station(name: "SomaFM Groove Salad", url: "https://ex.am/gs"),
         Station(name: "SomaFM Groove Salad Classic", url: "https://ex.am/gsc"),
         Station(name: "SomaFM Lush", url: "https://ex.am/lush"),
+        Station(name: "SomaFM Suburbs of Goa", url: "https://ex.am/goa"),
         Station(name: "Vintage Obscura Radio", url: "https://ex.am/vo"),
+        Station(name: "Downtuned Radio", url: "https://ex.am/dt"),
+        Station(name: "Rock'n'Roll & Jazz", url: "https://ex.am/rr"),
     ])
 
     private func match(_ text: String) -> [String] {
         SpokenNames.matches(text, in: entities).map(\.station.name)
     }
 
-    @Test func aFullOrShortNameIsExact() {
+    @Test func aFullNameIsExact() {
         #expect(match("somafm lush") == ["SomaFM Lush"])
-        #expect(match("Lush") == ["SomaFM Lush"])
-        #expect(match("Classic") == ["SomaFM Groove Salad Classic"])
+        #expect(match("SomaFM Groove Salad") == ["SomaFM Groove Salad"])
     }
 
-    /// "Groove Salad" is in both, so it's no one's short name: Siri asks.
+    @Test func partOfANameFindsIt() {
+        #expect(match("Lush") == ["SomaFM Lush"])
+        #expect(match("Classic") == ["SomaFM Groove Salad Classic"])
+        #expect(match("suburbs of goa") == ["SomaFM Suburbs of Goa"])
+    }
+
+    /// "Groove Salad" is in both, so Siri asks which.
     @Test func ambiguousOffersEach() {
         #expect(match("Groove Salad") == ["SomaFM Groove Salad", "SomaFM Groove Salad Classic"])
     }
 
+    /// How Siri spells a made-up word: as the real words it sounds like.
+    @Test func spacesAndSlipsDontCount() {
+        #expect(match("down tuned radio") == ["Downtuned Radio"])
+        #expect(match("Down-Tuned") == ["Downtuned Radio"])
+        #expect(match("down tune radio") == ["Downtuned Radio"])
+        #expect(match("vintage obscure") == ["Vintage Obscura Radio"])
+        #expect(match("rock n roll") == ["Rock'n'Roll & Jazz"])
+        #expect(match("rock n roll and jazz") == ["Rock'n'Roll & Jazz"])
+    }
+
+    /// Under six letters, one letter off is too loose: "lash" would find
+    /// "Lush", and "the" any name with "th", "he" or "te" in it.
+    @Test func aShortNameMustBeExact() {
+        #expect(match("lash") == [])
+        #expect(match("lushh") == [])
+    }
+
     @Test func fallsBackToAnyWord() {
-        #expect(match("obscura station") == ["Vintage Obscura Radio"])
+        #expect(match("classic rock station") == ["SomaFM Groove Salad Classic"])
         #expect(match("the") == [])
         #expect(match("   ") == [])
+    }
+
+    @Test func distanceFindsANameInsideAnother() {
+        #expect(SpokenNames.distance("lush", within: "somafmlush") == 0)
+        #expect(SpokenNames.distance("downtune", within: "downtunedradio") == 0)
+        #expect(SpokenNames.distance("downtuneradio", within: "downtunedradio") == 1)
+        #expect(SpokenNames.distance("kitten", within: "sitting") == 2)
+        #expect(SpokenNames.distance("", within: "abc") == 0)
+        #expect(SpokenNames.distance("abc", within: "") == 3)
     }
 
     @Test func idsTellApartStationsWithOneName() {
@@ -92,5 +72,39 @@ import Testing
             Station(name: "Lush", url: "https://ex.am/b"),
         ])
         #expect(two[0].id != two[1].id)
+    }
+}
+
+/// What Siri says to "What's playing on Pudding?" (Siri.swift).
+@Suite struct WhatsPlayingTests {
+    let station = Station(name: "SomaFM Lush", url: "https://ex.am/lush")
+
+    private func answer(_ status: Player.Status, song: String? = nil, artist: String? = nil) -> String {
+        var state = Player.State()
+        state.status = status
+        state.station = station
+        state.song = song
+        state.artist = artist
+        return WhatsPlayingIntent.answer(state)
+    }
+
+    @Test func songAndArtist() {
+        #expect(answer(.playing, song: "Teardrop", artist: "Massive Attack")
+            == "Teardrop by Massive Attack.")
+    }
+
+    @Test func songOnly() {
+        #expect(answer(.playing, song: "Teardrop") == "Teardrop.")
+    }
+
+    @Test func noTitleNamesTheStation() {
+        #expect(answer(.loading) == "SomaFM Lush is playing, but it hasn't sent the song's name.")
+    }
+
+    /// A stopped station's last song isn't what's on.
+    @Test func stoppedIsNothing() {
+        #expect(answer(.stopped, song: "Teardrop") == "Nothing's playing in Pudding.")
+        #expect(answer(.error, song: "Teardrop") == "Nothing's playing in Pudding.")
+        #expect(WhatsPlayingIntent.answer(Player.State()) == "Nothing's playing in Pudding.")
     }
 }

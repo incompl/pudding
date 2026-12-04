@@ -123,7 +123,15 @@ final class Player: NSObject {
 
     // MARK: Controls
 
+    /// Opening the station that's on (tapping its row, or asking Siri for
+    /// it) leaves it playing; any other starts.
+    func open(_ station: Station) {
+        let on = state.status == .playing || state.status == .loading
+        if !(on && station.isSame(as: state.station)) { play(station) }
+    }
+
     func play(_ station: Station) {
+        Stations.setLastPlayed(station)
         // Resuming the same station keeps the last song up until the stream
         // sends its own, as desktop does; another station starts clean.
         let kept = station.isSame(as: state.station) ? state : State()
@@ -178,6 +186,7 @@ final class Player: NSObject {
     /// Swaps in an edited copy of the current station without touching
     /// playback: the stream is the same, or nothing is playing it.
     func relabel(_ station: Station) {
+        Stations.setLastPlayed(station)
         state.station = station
     }
 

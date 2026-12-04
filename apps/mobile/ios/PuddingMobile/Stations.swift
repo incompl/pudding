@@ -50,6 +50,28 @@ enum Stations {
         }
     }
 
+    /// The last station played, for "Hey Siri, play Pudding" after the app
+    /// was closed (MediaIntent.swift). Kept apart from the player, which
+    /// starts with no station.
+    static let lastPlayedKey = "lastPlayedStation"
+
+    static func lastPlayed(from storage: UserDefaults = .standard) -> Station? {
+        #if DEBUG
+        if Fixture.current != nil { return nil }
+        #endif
+        return storage.data(forKey: lastPlayedKey)
+            .flatMap { try? JSONDecoder().decode(Station.self, from: $0) }
+    }
+
+    static func setLastPlayed(_ station: Station, to storage: UserDefaults = .standard) {
+        #if DEBUG
+        if Fixture.current != nil { return }
+        #endif
+        if let data = try? JSONEncoder().encode(station) {
+            storage.set(data, forKey: lastPlayedKey)
+        }
+    }
+
     static func bundled() -> [Station] {
         guard let url = Bundle.main.url(forResource: "default-streams", withExtension: "m3u8"),
               let text = try? String(contentsOf: url, encoding: .utf8)

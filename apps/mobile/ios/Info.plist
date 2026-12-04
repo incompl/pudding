@@ -7,6 +7,18 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<!-- Siri play requests ("play Downtuned Radio on Pudding"), handled in the
+	     app itself (MediaIntent.swift). -->
+	<key>INIntentsSupported</key>
+	<array>
+		<string>INPlayMediaIntent</string>
+	</array>
+	<key>INSupportedMediaCategories</key>
+	<array>
+		<string>INMediaCategoryRadio</string>
+	</array>
+	<key>NSSiriUsageDescription</key>
+	<string>Siri can play your stations by name, like “Play SomaFM Lush on Pudding.”</string>
 	<!-- Some stations only stream over plain http. URLs are used exactly as
 	     entered, never upgraded to https; the station form warns on http. -->
 	<key>NSAppTransportSecurity</key>

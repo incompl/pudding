@@ -1,13 +1,12 @@
 import AppIntents
 import Foundation
 
-// Siri, Shortcuts and Spotlight: "Hey Siri, spin Groove Salad on Pudding".
+// Siri, Shortcuts and Spotlight: "Hey Siri, play Groove Salad on Pudding".
 //
 // App Shortcut phrases must name the app, and Siri matches the spoken station
-// against each entity's title and synonyms, not fuzzily. So every station also
-// answers to the shorter names only it has (see `SpokenNames`), which lets
-// "Groove Salad" find "SomaFM Groove Salad". Anything Siri can't match falls
-// to "Which station?" with the list to pick from.
+// against each station's name exactly. Anything else, near misses and partial
+// names included, goes to SiriKit's play-media request (MediaIntent.swift),
+// which hands us the words Siri heard to match ourselves (`SpokenNames`).
 
 /// A station as Siri and Shortcuts see it.
 struct StationEntity: AppEntity {
@@ -17,20 +16,13 @@ struct StationEntity: AppEntity {
     /// Stations are known by name and URL (see `Station.isSame`).
     let id: String
     let station: Station
-    let synonyms: [String]
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(
-            title: "\(station.name)",
-            synonyms: synonyms.map { "\($0)" })
+        DisplayRepresentation(title: "\(station.name)")
     }
 
-    /// Every saved station, each with the short names only it answers to.
     static func all(_ stations: [Station] = Stations.load()) -> [StationEntity] {
-        let names = SpokenNames.synonyms(for: stations.map(\.name))
-        return zip(stations, names).map { station, synonyms in
-            StationEntity(id: "\(station.name)\n\(station.url)", station: station, synonyms: synonyms)
-        }
+        stations.map { StationEntity(id: "\($0.name)\n\($0.url)", station: $0) }
     }
 }
 
@@ -72,12 +64,7 @@ struct PlayStationIntent: AudioPlaybackIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        // As tapping its row: the station that's already on keeps playing.
-        let player = Player.shared
-        let on = player.state.status == .playing || player.state.status == .loading
-        if !(on && station.station.isSame(as: player.state.station)) {
-            player.play(station.station)
-        }
+        Player.shared.open(station.station)
         return .result()
     }
 }
@@ -93,23 +80,44 @@ struct StopRadioIntent: AudioPlaybackIntent {
     }
 }
 
+/// "What's playing on Pudding?": Siri says the song from the stream's title.
+/// A bare "What song is this?" is Siri's own (it listens with Shazam), so
+/// these phrases name the app like the rest.
+struct WhatsPlayingIntent: AppIntent {
+    static let title: LocalizedStringResource = "What's Playing"
+    static let description = IntentDescription("Says the song on the station that's playing.")
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: "\(Self.answer(Player.shared.state))")
+    }
+
+    /// What Siri says. Off unless playing or connecting: a stopped station's
+    /// last song isn't what's on. Connecting again to the same station still
+    /// has its last song, until the stream sends its own (`Player.play`).
+    static func answer(_ state: Player.State) -> String {
+        guard let station = state.station,
+              state.status == .playing || state.status == .loading
+        else { return "Nothing's playing in Pudding." }
+        switch (state.song, state.artist) {
+        case let (song?, artist?): return "\(song) by \(artist)."
+        case let (song?, nil): return "\(song)."
+        default: return "\(station.name) is playing, but it hasn't sent the song's name."
+        }
+    }
+}
+
 struct PuddingShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: PlayStationIntent(),
-            // "Play …" works, but Siri takes it as a music request, and when it
-            // mishears "Pudding" it plays something in Apple Music instead of
-            // saying it didn't understand. "Spin" isn't one of Siri's music
-            // words, so a phrase it can't place fails rather than goes elsewhere.
+            // A "play" that misses these goes to SiriKit's play-media request
+            // instead (MediaIntent.swift), which takes near misses.
             phrases: [
                 "Play \(\.$station) on \(.applicationName)",
                 "Play \(\.$station) in \(.applicationName)",
                 "Play a station on \(.applicationName)",
                 "Play a station in \(.applicationName)",
-                "Spin \(\.$station) on \(.applicationName)",
-                "Spin \(\.$station) in \(.applicationName)",
-                "Spin a station on \(.applicationName)",
-                "Spin a station in \(.applicationName)",
             ],
             shortTitle: "Play Station",
             systemImageName: "radio")
@@ -121,80 +129,81 @@ struct PuddingShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Stop Radio",
             systemImageName: "stop.fill")
+        AppShortcut(
+            intent: WhatsPlayingIntent(),
+            phrases: [
+                "What's playing on \(.applicationName)",
+                "What's playing in \(.applicationName)",
+                "What song is this on \(.applicationName)",
+                "What song is this in \(.applicationName)",
+                "What's this song on \(.applicationName)",
+            ],
+            shortTitle: "What's Playing",
+            systemImageName: "music.note")
     }
 }
 
-/// The shorter names a station can be called by.
+/// Finds the stations a spoken or typed name means, allowing for how Siri
+/// hears: it spells a made-up word as the real words it sounds like, so
+/// "Downtuned Radio" comes back "down tune radio".
 enum SpokenNames {
-    /// A run of words can't start or end on one of these: "Suburbs of" is no
-    /// one's name for "Suburbs of Goa".
-    static let joiners: Set<String> = ["a", "an", "and", "&", "of", "the", "in", "on", "at", "to", "-"]
+    /// Words too common to pick a station by on their own.
+    private static let joiners: Set<String> = ["a", "an", "and", "of", "the", "in", "on", "at", "to"]
 
-    /// For each name, every run of consecutive words in it that no other name
-    /// contains, besides the whole name, which is already the title. "SomaFM
-    /// Groove Salad" gets "Groove Salad", "Groove" and "Salad"; "SomaFM" is in
-    /// every SomaFM station, so none of them get it. Two stations with the
-    /// same name share their runs, and Siri asks which.
-    static func synonyms(for names: [String]) -> [[String]] {
-        let runs = names.map(Self.runs)
-        var owners: [String: Set<String>] = [:]
-        for (name, nameRuns) in zip(names, runs) {
-            for run in nameRuns { owners[key(run), default: []].insert(key(name)) }
-        }
-        return zip(names, runs).map { name, nameRuns in
-            var seen: Set<String> = [key(name)]
-            return nameRuns.filter { run in
-                owners[key(run)]?.count == 1 && seen.insert(key(run)).inserted
-            }
-        }
-    }
-
-    /// Runs of consecutive words, longest first, so a list of them reads from
-    /// the most specific.
-    static func runs(_ name: String) -> [String] {
-        let words = words(name)
-        guard !words.isEmpty else { return [] }
-        var out: [String] = []
-        for length in stride(from: words.count, through: 1, by: -1) {
-            for start in 0...(words.count - length) {
-                let run = words[start..<(start + length)]
-                if joiners.contains(run.first!.lowercased()) || joiners.contains(run.last!.lowercased()) {
-                    continue
-                }
-                out.append(run.joined(separator: " "))
-            }
-        }
-        return out
-    }
-
-    /// Stations for a typed or spoken answer: those whose name or a short name
-    /// is the answer, else those whose name contains it, else those sharing
-    /// any of its words.
+    /// Stations for a typed or spoken name: those it names exactly, else
+    /// those holding it to within a letter per six (`distance`; a name under
+    /// six letters must be held exactly), closest first, else those sharing
+    /// any of its words. Only letters and digits count, regardless of case
+    /// and accents, so "down tune" finds "Downtuned Radio" and "Lush" finds
+    /// "SomaFM Lush".
     static func matches(_ text: String, in entities: [StationEntity]) -> [StationEntity] {
-        let wanted = key(text)
+        let wanted = squeezed(text)
         guard !wanted.isEmpty else { return [] }
-        let exact = entities.filter { e in
-            key(e.station.name) == wanted || e.synonyms.contains { key($0) == wanted }
-        }
+        let exact = entities.filter { squeezed($0.station.name) == wanted }
         if !exact.isEmpty { return exact }
-        let containing = entities.filter { key($0.station.name).contains(wanted) }
-        if !containing.isEmpty { return containing }
-        let spoken = Set(words(text).map { $0.lowercased() }).subtracting(joiners)
-        return entities.filter { e in
-            !spoken.isDisjoint(with: words(e.station.name).map { $0.lowercased() })
+        let scored = entities.map { distance(wanted, within: squeezed($0.station.name)) }
+        if let best = scored.min(), best <= wanted.count / 6 {
+            return zip(entities, scored).filter { $0.1 == best }.map(\.0)
         }
+        let spoken = Set(words(text)).subtracting(joiners)
+        return entities.filter { !spoken.isDisjoint(with: words($0.station.name)) }
     }
 
-    /// Words with surrounding punctuation trimmed: "SomaFM:" is "SomaFM".
+    /// Letters to add, remove or change in `name` to find `wanted` anywhere
+    /// in it: 0 if `name` contains it.
+    static func distance(_ wanted: String, within name: String) -> Int {
+        let a = Array(wanted), b = Array(name)
+        guard !a.isEmpty else { return 0 }
+        guard !b.isEmpty else { return a.count }
+        // Rows are letters of `wanted`, columns of `name`; the top row is all
+        // zeros because the match may start anywhere in `name`.
+        var row = Array(repeating: 0, count: b.count + 1)
+        for i in 1...a.count {
+            var diagonal = row[0]
+            row[0] = i
+            for j in 1...b.count {
+                let above = row[j]
+                row[j] = min(above + 1, row[j - 1] + 1, diagonal + (a[i - 1] == b[j - 1] ? 0 : 1))
+                diagonal = above
+            }
+        }
+        return row.min()!
+    }
+
+    /// Words with surrounding punctuation trimmed ("SomaFM:" is "somafm"),
+    /// regardless of case and accents.
     private static func words(_ text: String) -> [String] {
-        text.split(whereSeparator: \.isWhitespace)
-            .map { $0.trimmingCharacters(in: .punctuationCharacters.subtracting(["&", "-"])) }
+        folded(text).split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters) }
             .filter { !$0.isEmpty }
     }
 
-    /// Compares names regardless of case, accents and spacing.
-    private static func key(_ text: String) -> String {
-        words(text).joined(separator: " ")
-            .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    /// Letters and digits alone: "Rock'n'Roll" and "rock n roll" are one.
+    private static func squeezed(_ text: String) -> String {
+        folded(text).filter { $0.isLetter || $0.isNumber }
+    }
+
+    private static func folded(_ text: String) -> String {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 }

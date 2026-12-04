@@ -82,3 +82,15 @@ Ogg streams are not supported currently. If you have stations you want to listen
 ### Metadata
 
 Pudding supports ICY metadata (`StreamTitle`), the standard way SHOUTcast and Icecast stations send the current song.
+
+## Siri
+
+You can control Pudding with Siri. Generally, saying "Pudding" will help Siri know which app you mean. For example:
+
+* "Play Pudding"
+* "Stop Pudding"
+* "Play Station Name on Pudding"
+* "Play Station Name"
+* "What's playing on Pudding?"
+
+When you don't specify a station, Pudding will pick the most recent station you played.

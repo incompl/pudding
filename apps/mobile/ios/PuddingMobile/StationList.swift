@@ -635,9 +635,8 @@ final class StationStore {
 
     private var isOn: Bool { player.status == .playing || player.status == .loading }
 
-    /// Opening the station that's on leaves it playing; any other starts.
     func open(_ station: Station) {
-        if !(isOn && station.isSame(as: player.station)) { Player.shared.play(station) }
+        Player.shared.open(station)
     }
 
     /// Now Playing's button: stop what's on, or play the last station again.
@@ -720,11 +719,11 @@ final class StationStore {
         persist(rows.map(\.station))
     }
 
-    /// Saves, then has Siri relearn the station names (Siri.swift), so a new
-    /// or renamed station can be asked for by name.
+    /// Saves, then has Siri relearn the station names (MediaIntent.swift),
+    /// so a new or renamed station can be asked for by name.
     nonisolated static func saveAndTellSiri(_ stations: [Station]) {
         Stations.save(stations)
-        PuddingShortcuts.updateAppShortcutParameters()
+        SiriStations.learn(stations)
     }
 }
 

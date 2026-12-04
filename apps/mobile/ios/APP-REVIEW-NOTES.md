@@ -73,6 +73,15 @@ own.
 3. With text on the clipboard that isn’t an M3U playlist, Paste shows **No
    Stations Found**.
 
+### Test Siri
+
+1. Say "Hey Siri, play SomaFM Lush on Pudding". Siri hands Pudding the station
+   name (a SiriKit play-media request, handled in the app) and the station
+   starts playing without the app opening. The first time, Siri itself asks
+   to access Pudding's data; the app never prompts for Siri on its own.
+2. "Hey Siri, stop Pudding" stops it. The same actions are in the Shortcuts
+   app as **Play Station** and **Stop Radio**.
+
 ### Privacy and support
 
 Pudding collects no data and contains no telemetry or automatic crash reporting.
