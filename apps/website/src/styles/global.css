@@ -260,10 +260,10 @@ figcaption {
   text-transform: uppercase;
   color: var(--primary);
 }
-.feature-group-iphone .feature-heading {
+.feature-group-mobile .feature-heading {
   color: var(--accent);
 }
-.feature-group-iphone .feature-list li::before {
+.feature-group-mobile .feature-list li::before {
   background: var(--accent);
 }
 .feature-list {
@@ -275,10 +275,10 @@ figcaption {
   margin: 0;
   padding: 0;
 }
-/* Beside the Mac's two columns, the iPhone's list is one column; once the
-   groups stack (980px) it goes back to two like the Mac's. */
+/* Beside Desktop's two columns, Mobile's list is one column; once the
+   groups stack (980px) it goes back to two like Desktop's. */
 @media (min-width: 981px) {
-  .feature-group-iphone .feature-list {
+  .feature-group-mobile .feature-list {
     grid-template-columns: 1fr;
   }
 }
