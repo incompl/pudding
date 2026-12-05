@@ -480,9 +480,11 @@ mod tests {
 
     #[test]
     fn a_slow_stream_outlives_the_idle_timeout() {
-        // 15 writes, each gap well under the cap but together five times it. A
-        // total-body deadline of `idle` would abort partway through.
-        const WRITES: usize = 15;
+        // 30 writes, each gap a tenth of the cap but together three times it. A
+        // total-body deadline of `idle` would abort partway through. The 10x
+        // gap margin is for loaded CI runners: at 3x (100ms vs 300ms) a single
+        // late wakeup of the server thread tripped the idle timeout for real.
+        const WRITES: usize = 30;
         const CHUNK: usize = 64;
         let url = serve(|sock| {
             sock.write_all(HDR_200).expect("write headers");
@@ -497,7 +499,7 @@ mod tests {
             std::thread::sleep(Duration::from_secs(5));
         });
 
-        let conn = connect_with(&test_agent(Duration::from_millis(300)), &url).expect("connect");
+        let conn = connect_with(&test_agent(Duration::from_secs(1)), &url).expect("connect");
         let mut reader = conn.reader;
         let mut got = Vec::new();
         while got.len() < WRITES * CHUNK {
