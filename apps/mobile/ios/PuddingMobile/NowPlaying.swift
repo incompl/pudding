@@ -313,11 +313,9 @@ private struct StationArt: View {
                             .foregroundStyle(Palette.muted)
                     }
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
-                // The square is filled with the average of the logo's
-                // border, so a logo that isn't square reads as a square tile,
-                // its own background carried out to the edges, rather than
-                // floating with gaps above and below. A logo with transparent
-                // edges averages to transparent, and floats as before.
+                // The square is filled with the logo's border color (see
+                // `edgeColor`), so a logo that isn't square reads as a square
+                // tile, its own background carried out to the edges.
                 Rectangle()
                     .fill(image?.edgeColor ?? .clear)
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 0 : 1) }

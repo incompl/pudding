@@ -140,22 +140,31 @@ private enum Disk {
 }
 
 extension UIImage {
-    /// The average color of the image's border, for filling the square around
-    /// a logo that isn't square. Worked out once per image and kept with it.
-    /// The image is drawn down to `grid` pixels a side, which averages it
-    /// into cells, and the outermost ring of cells is averaged. Premultiplied,
-    /// so transparent pixels don't drag the color toward black: edges that
-    /// are all transparent give a clear color.
+    /// The color of the image's border, for filling the square around a logo
+    /// that isn't square. Worked out once per image, for both themes, and
+    /// kept with it.
+    ///
+    /// Read from the edges that meet the fill (top and bottom for a wide
+    /// image, left and right for a tall one): a color covering most of them
+    /// is a background and wins outright, so art running into the edges
+    /// doesn't tint it; otherwise the edges are averaged. The tile must
+    /// always show, so a fill closer to the page than `Palette.chip` is just
+    /// `chip`. A transparent border sits on a `chip` plate, the other theme's
+    /// if the logo would nearly vanish on this one's (white text on light
+    /// gray).
     var edgeColor: Color? {
-        if let saved = objc_getAssociatedObject(self, &edgeColorKey) as? EdgeColor {
-            return saved.color
+        let fill: EdgeFill?
+        if let saved = objc_getAssociatedObject(self, &edgeColorKey) as? EdgeFill.Box {
+            fill = saved.fill
+        } else {
+            fill = Self.edgeFill(of: self)
+            objc_setAssociatedObject(self, &edgeColorKey, EdgeFill.Box(fill), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         }
-        let color = Self.averageEdge(of: self)
-        objc_setAssociatedObject(self, &edgeColorKey, EdgeColor(color: color), .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        return color
+        guard let fill else { return nil }
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? fill.dark : fill.light })
     }
 
-    private static func averageEdge(of image: UIImage) -> Color? {
+    static func edgeFill(of image: UIImage) -> EdgeFill? {
         guard let cgImage = image.cgImage else { return nil }
         let grid = 32
         var pixels = [UInt8](repeating: 0, count: grid * grid * 4)
@@ -172,30 +181,133 @@ extension UIImage {
         }
         guard drawn else { return nil }
 
-        var r = 0, g = 0, b = 0, a = 0, count = 0
-        for y in 0..<grid {
-            for x in 0..<grid where y == 0 || y == grid - 1 || x == 0 || x == grid - 1 {
-                let i = (y * grid + x) * 4
-                r += Int(pixels[i]); g += Int(pixels[i + 1])
-                b += Int(pixels[i + 2]); a += Int(pixels[i + 3])
-                count += 1
+        let wide = cgImage.width > cgImage.height
+        let tall = cgImage.height > cgImage.width
+        func sampled(_ x: Int, _ y: Int) -> Bool {
+            let rows = y == 0 || y == grid - 1
+            let columns = x == 0 || x == grid - 1
+            return wide ? rows : tall ? columns : rows || columns
+        }
+
+        // Cells are sorted into buckets of similar color, keyed on the top
+        // three bits of each premultiplied channel (alpha included): coarse
+        // enough that JPEG noise and gentle shading share a bucket, fine
+        // enough to tell a background from what's drawn on it. Each bucket
+        // keeps its count and summed channels; `all` is every sampled cell.
+        struct Sum {
+            var count = 0, r = 0, g = 0, b = 0, a = 0
+            var color: Premultiplied {
+                let scale = Double(max(count, 1) * 255)
+                return Premultiplied(r: Double(r) / scale, g: Double(g) / scale,
+                                     b: Double(b) / scale, a: Double(a) / scale)
             }
         }
-        guard a > 0 else { return .clear }
-        // Un-premultiply: the summed color over the summed alpha.
-        return Color(.sRGB,
-                     red: Double(r) / Double(a),
-                     green: Double(g) / Double(a),
-                     blue: Double(b) / Double(a),
-                     opacity: Double(a) / Double(count * 255))
+        var buckets: [UInt16: Sum] = [:]
+        var all = Sum()
+        var best: UInt16 = 0, bestCount = 0
+        // Everything drawn anywhere in the image, for a transparent logo's
+        // plate.
+        var drawing = Sum()
+        for y in 0..<grid {
+            for x in 0..<grid {
+                let i = (y * grid + x) * 4
+                let (r, g, b, a) = (Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]), Int(pixels[i + 3]))
+                drawing.count += 1; drawing.r += r; drawing.g += g; drawing.b += b; drawing.a += a
+                guard sampled(x, y) else { continue }
+                let key = UInt16(r >> 5) << 9 | UInt16(g >> 5) << 6 | UInt16(b >> 5) << 3 | UInt16(a >> 5)
+                var bucket = buckets[key, default: Sum()]
+                bucket.count += 1; bucket.r += r; bucket.g += g; bucket.b += b; bucket.a += a
+                buckets[key] = bucket
+                all.count += 1; all.r += r; all.g += g; all.b += b; all.a += a
+                if bucket.count > bestCount { best = key; bestCount = bucket.count }
+            }
+        }
+        // A color dominates when it covers at least this share of the edges.
+        let dominance = 0.5
+        let raw = (Double(bestCount) >= dominance * Double(all.count) ? buckets[best]! : all).color
+
+        // A border is transparent when, on average, it's less than half
+        // covered. The logo's color is what's drawn, un-premultiplied: the
+        // summed color over the summed alpha.
+        let transparent = raw.a < 0.5
+        let logo = drawing.a > 0
+            ? Opaque(r: Double(drawing.r) / Double(drawing.a),
+                     g: Double(drawing.g) / Double(drawing.a),
+                     b: Double(drawing.b) / Double(drawing.a))
+            : nil
+        // Below this contrast (WCAG ratio) with its plate, a logo nearly
+        // vanishes. Low on purpose: orange on light gray, about 2, is fine.
+        let minimumContrast = 1.5
+
+        func fill(dark: Bool) -> UIColor {
+            let page = Opaque(dark ? Palette.bgHex.dark : Palette.bgHex.light)
+            let chip = Opaque(dark ? Palette.chipHex.dark : Palette.chipHex.light)
+            if transparent {
+                let other = Opaque(dark ? Palette.chipHex.light : Palette.chipHex.dark)
+                guard let logo, logo.contrast(with: chip) < minimumContrast,
+                      logo.contrast(with: other) > logo.contrast(with: chip)
+                else { return chip.uiColor }
+                return other.uiColor
+            }
+            // Far enough off the page to show: on the far side of chip from it.
+            let color = raw.over(page)
+            let shows = dark ? color.luminance >= chip.luminance : color.luminance <= chip.luminance
+            return (shows ? color : chip).uiColor
+        }
+        return EdgeFill(light: fill(dark: false), dark: fill(dark: true))
     }
 }
 
-/// Boxed for objc_setAssociatedObject, which keeps objects, and so a nil
-/// result is remembered too.
-private final class EdgeColor {
-    let color: Color?
-    init(color: Color?) { self.color = color }
+/// A tile's fill in each theme.
+struct EdgeFill {
+    let light: UIColor
+    let dark: UIColor
+
+    /// Boxed for objc_setAssociatedObject, which keeps objects, and so a nil
+    /// result is remembered too.
+    final class Box {
+        let fill: EdgeFill?
+        init(_ fill: EdgeFill?) { self.fill = fill }
+    }
+}
+
+/// An sRGB color with its channels already multiplied by its alpha.
+private struct Premultiplied {
+    var r, g, b, a: Double
+
+    /// Laid over an opaque `ground`.
+    func over(_ ground: Opaque) -> Opaque {
+        Opaque(r: r + ground.r * (1 - a), g: g + ground.g * (1 - a), b: b + ground.b * (1 - a))
+    }
+}
+
+/// An opaque sRGB color, channels 0...1.
+private struct Opaque {
+    var r, g, b: Double
+
+    init(r: Double, g: Double, b: Double) { (self.r, self.g, self.b) = (r, g, b) }
+
+    init(_ hex: UInt32) {
+        self.init(r: Double((hex >> 16) & 0xff) / 255,
+                  g: Double((hex >> 8) & 0xff) / 255,
+                  b: Double(hex & 0xff) / 255)
+    }
+
+    /// Relative luminance (WCAG), for comparing how light colors look.
+    var luminance: Double {
+        func linear(_ c: Double) -> Double {
+            c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+    }
+
+    /// The WCAG contrast ratio between this and `other`, 1...21.
+    func contrast(with other: Opaque) -> Double {
+        let (l1, l2) = (luminance, other.luminance)
+        return (max(l1, l2) + 0.05) / (min(l1, l2) + 0.05)
+    }
+
+    var uiColor: UIColor { UIColor(red: r, green: g, blue: b, alpha: 1) }
 }
 
 nonisolated(unsafe) private var edgeColorKey: UInt8 = 0

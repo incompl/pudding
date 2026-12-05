@@ -538,7 +538,7 @@ private struct Artwork: View {
                     }
                     .animation(.easeInOut(duration: 0.25)) { $0.opacity(image == nil ? 1 : 0) }
                 // As in Now Playing: the whole logo, fit, on a square of its
-                // border's average color, so a logo that isn't square isn't
+                // border's color, so a logo that isn't square isn't
                 // cropped. Only the fade is animated, not the image's change
                 // of shape.
                 Rectangle()
@@ -733,7 +733,8 @@ final class StationStore {
 /// --text-muted. accent is the theme chosen in Settings for each mode
 /// (Theme.swift).
 enum Palette {
-    static let bg = dynamic(light: 0xffffff, dark: 0x000000)
+    static let bgHex: (light: UInt32, dark: UInt32) = (0xffffff, 0x000000)
+    static let bg = dynamic(light: bgHex.light, dark: bgHex.dark)
     static let fg = dynamic(light: 0x1c1c1e, dark: 0xf1f1f1)
     static let muted = dynamic(light: 0x55555b, dark: 0xaaaaaa)
     /// The ground of a sheet that sits on bg. Dark is desktop's --panel;
@@ -745,7 +746,10 @@ enum Palette {
     /// Small fills on bg: the search field and the playing bar. Not a
     /// desktop color: desktop's panel is too dark to read at this size on a
     /// phone, and anything lighter washes out the muted "Search" placeholder.
-    static let chip = dynamic(light: 0xf1f1f1, dark: 0x171717)
+    /// Also the floor for a station tile's fill, so it never fades into the
+    /// page (see `UIImage.edgeColor`).
+    static let chipHex: (light: UInt32, dark: UInt32) = (0xf1f1f1, 0x171717)
+    static let chip = dynamic(light: chipHex.light, dark: chipHex.dark)
 
     /// Reads both accents here rather than inside the UIColor closure, so a
     /// view using it redraws when either changes.
