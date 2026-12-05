@@ -2,6 +2,7 @@
 import { Image } from 'astro:assets';
 import Page from '../layouts/Page.astro';
 import screenshot from '../assets/desktop.png';
+import phoneScreenshot from '../assets/iphone-stations.png';
 const desc = "A music player for local files and internet radio.";
 ---
 
@@ -17,26 +18,40 @@ const desc = "A music player for local files and internet radio.";
         {desc}
       </p>
       <div class="hero-cta">
-        <p class="pending">Coming soon</p>
+        <p class="pending">Mac · Coming soon</p>
+        <p class="pending">iPhone · Coming soon</p>
       </div>
     </div>
 
     <figure class="app-preview">
-      <Image src={screenshot} alt="Pudding Desktop in its dark theme, showing the Files panel with library views and playlists, album artwork, and playback controls." widths={[640, 960, 1400, 1600]} sizes="(max-width: 900px) 94vw, 45vw" format="webp" />
+      <Image class="desktop-shot" src={screenshot} alt="Pudding Desktop in its dark theme, showing the Files panel with library views and playlists, album artwork, and playback controls." widths={[640, 960, 1400, 1600]} sizes="(max-width: 900px) 80vw, 40vw" format="webp" />
+      <Image class="phone-shot" src={phoneScreenshot} alt="Pudding for iPhone showing the station list, with Pudding FM playing in the now-playing bar above the search box." widths={[240, 320, 640]} sizes="(max-width: 900px) 22vw, 11vw" format="webp" />
     </figure>
   </section>
 
   <section class="features" aria-labelledby="features-title">
     <h2 id="features-title" class="visually-hidden">Features</h2>
-    <ul class="feature-list">
-      <li><strong>Fast library cache.</strong> Press ⌘F to find anything. No manual rescan.</li>
-      <li><strong>Playlists and queues.</strong> Playlists are m3u8 files. Editing is transparent.</li>
-      <li><strong>Metadata editing.</strong> Update your audio files individually or in bulk.</li>
-      <li><strong>Internet radio.</strong> Customizable station list. Now-playing metadata.</li>
-      <li><strong>Relational navigation.</strong> Right-click any track to jump to its artist or album.</li>
-      <li><strong>Audiophile ready.</strong> Match source sample rate, ReplayGain, 10-band EQ.</li>
-      <li><strong>macOS integration.</strong> Control Center, light and dark mode, media keys.</li>
-      <li><strong>Retro visualizer</strong>. Gaze at a glowing neon oscilloscope flying through space.</li>
-    </ul>
+    <div class="feature-group feature-group-mac">
+      <h3 class="feature-heading">Mac</h3>
+      <ul class="feature-list">
+        <li><strong>Fast library cache.</strong> Press ⌘F to find anything. No manual rescan.</li>
+        <li><strong>Playlists and queues.</strong> Playlists are m3u8 files. Editing is transparent.</li>
+        <li><strong>Metadata editing.</strong> Update your audio files individually or in bulk.</li>
+        <li><strong>Internet radio.</strong> Customizable station list. Now-playing metadata.</li>
+        <li><strong>Relational navigation.</strong> Right-click any track to jump to its artist or album.</li>
+        <li><strong>Audiophile ready.</strong> Match source sample rate, ReplayGain, 10-band EQ.</li>
+        <li><strong>macOS integration.</strong> Control Center, light and dark mode, media keys.</li>
+        <li><strong>Retro visualizer.</strong> Gaze at a glowing neon oscilloscope flying through space.</li>
+      </ul>
+    </div>
+    <div class="feature-group feature-group-iphone">
+      <h3 class="feature-heading">iPhone</h3>
+      <ul class="feature-list">
+        <li><strong>Internet radio.</strong> Focused radio-only app. Paste any stream URL and it's on your list.</li>
+        <li><strong>iOS integration.</strong> AirPlay, Siri, Shortcuts, Lock Screen, Control Center.</li>
+        <li><strong>Import & export.</strong> Station list is an M3U playlist that works in other players.</li>
+        <li><strong>Free & private.</strong> No account, no ads, no in-app purchases, no tracking.</li>
+      </ul>
+    </div>
   </section>
 </Page>
